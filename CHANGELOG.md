@@ -2,17 +2,6 @@
 
 All notable changes to V-Bear.
 
-## [Unreleased]
-
-- **libretro: a game chosen inside a .zip or .7z did not load in RetroArch.** The core told RetroArch it took
-  only `.can`/`.bin`, while `v_bear_libretro.info` lists `.zip`/`.7z` too; so RetroArch opened the archive and
-  passed `game.zip#member.bin`, a path the core could not read. The core now lists `zip|7z` (a test keeps it
-  equal to the info file) and reads the whole archive when given such a path. Checked in RetroArch 1.22.2:
-  .zip, .7z, a member of each, Super Dragon Force's two-file .zip and a loose .bin all load.
-- **libretro: `display_version = "Git"` in `v_bear_libretro.info`**, as in libretro-super, where it said 0.5.1.
-  The Buildbot builds `main`, and the core already reports its version (from `Cargo.toml`) to RetroArch, so the
-  info file no longer goes stale at each release.
-
 ## [0.5.3] - 2026-12-12
 
 - **The window did not open, and memory went past 1.5 GB, when started from Downloads (Windows, issue #1).** With no
@@ -30,6 +19,14 @@ All notable changes to V-Bear.
   and a missing image is tried again after 7 days (`.missing` marker; the old `.none` ones are ignored).
 - **Reference simulation (`reference/`):** the `Makefile` now downloads the MiSTer core by itself, at the recorded
   commit (`59ba275`), into `reference/mister/` (outside git), instead of expecting a local copy elsewhere.
+- **libretro: a game chosen inside a .zip or .7z did not load in RetroArch.** The core told RetroArch it took
+  only `.can`/`.bin`, while `v_bear_libretro.info` lists `.zip`/`.7z` too; so RetroArch opened the archive and
+  passed `game.zip#member.bin`, a path the core could not read. The core now lists `zip|7z` (a test keeps it
+  equal to the info file) and reads the whole archive when given such a path. Checked in RetroArch 1.22.2:
+  .zip, .7z, a member of each, Super Dragon Force's two-file .zip and a loose .bin all load.
+- **libretro: `display_version = "Git"` in `v_bear_libretro.info`**, as in libretro-super, where it said 0.5.1.
+  The Buildbot builds `main`, and the core already reports its version (from `Cargo.toml`) to RetroArch, so the
+  info file no longer goes stale at each release.
 
 ## [0.5.2] - 2026-11-03
 

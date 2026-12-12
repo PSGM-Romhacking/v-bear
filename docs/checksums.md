@@ -13,7 +13,19 @@ sha256sum -c --ignore-missing SHA256SUMS
 On Windows (PowerShell), compare the result with the line of the file:
 
 ```
-Get-FileHash .\v-bear-0.5.2-windows-x86_64.exe -Algorithm SHA256
+Get-FileHash .\v-bear-0.5.3-windows-x86_64.exe -Algorithm SHA256
+```
+
+## Version 0.5.3
+
+```
+b612ea1ef51554d8d2f96343ccd4e5d26e08e4326f9c4cd123bf244c54f165dd  v-bear-0.5.3-freebsd-x86_64.tar.gz
+9ed4aa4eb98abeae5e6f3e20945734258d0264526965d931b05df922e8a518ba  v-bear-0.5.3-linux-x86_64.AppImage
+62ba0efd4bb255d200594abd5d129872fc5497d5c5573ffe329db366789dd778  v-bear-0.5.3-linux-x86_64.AppImage.zsync
+7efe59e34884ca8f290c418929c4c6aea47b8743e37cf19815ee10087d3eef4a  v-bear-0.5.3-windows-x86_64.exe
+afa583434b7c9d2388549155fd948a949de06876c669757adb13a06e4060a819  v_bear_libretro-0.5.3-freebsd-x86_64.zip
+ee322b271e04c6a0bc638e1efff9ace9da53e15a294533586e05fbad418b4107  v_bear_libretro-0.5.3-linux-x86_64.zip
+8e206cf68a412b41c712cd1bedc64aef616b9ab03db268efddb8617caf4132a2  v_bear_libretro-0.5.3-windows-x86_64.zip
 ```
 
 ## Version 0.5.2

@@ -3,7 +3,9 @@
 //! own images (`config::Folder::Covers`) come first.
 //! The file name is the game's (No-Intro standard), with the characters that
 //! libretro replaces with "_". A missing image (e.g. homebrew) becomes a
-//! `.none` marker, so it isn't downloaded again.
+//! `.missing` marker, so it isn't downloaded again for `RETRY_DAYS`: a source that answers
+//! 404 for everything for a while (thumbnails.libretro.com in 2026-12) doesn't leave the
+//! games without covers for good. Markers of older versions (`.none`, permanent) are ignored.
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -77,6 +79,22 @@ fn url_encode(s: &str) -> String {
     out
 }
 
+/// Days a `.missing` marker holds before the download is tried again.
+const RETRY_DAYS: u64 = 7;
+
+/// The game was looked for in every source not long ago, and none had the image.
+fn recently_missing(marker: &std::path::Path) -> bool {
+    let age = std::fs::metadata(marker).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
+    age.is_some_and(|a| a.as_secs() < RETRY_DAYS * 86_400)
+}
+
+/// libretro-thumbnails on GitHub: one repository per system, named after it with "_" for
+/// the spaces (`Funtech_-_Super_Acan`), branch `master`. The same files as
+/// thumbnails.libretro.com, which is generated from them.
+fn github_base(system: &str) -> String {
+    format!("https://raw.githubusercontent.com/libretro-thumbnails/{}/master", url_encode(&system.replace(' ', "_")))
+}
+
 fn cache_dir() -> Option<PathBuf> {
     Some(crate::config::cache_dir()?.join("covers"))
 }
@@ -98,7 +116,7 @@ pub fn own_any(art: Art, names: &[&str]) -> Option<PathBuf> {
 fn paths(system: &str, art: Art, game: &str) -> Option<(PathBuf, PathBuf)> {
     let dir = cache_dir()?.join(system).join(art.dir());
     let name = libretro_name(game);
-    Some((dir.join(format!("{name}.png")), dir.join(format!("{name}.none"))))
+    Some((dir.join(format!("{name}.png")), dir.join(format!("{name}.missing"))))
 }
 
 pub struct Covers {
@@ -112,16 +130,18 @@ impl Covers {
     pub fn start(system: &str) -> Self {
         let (tx, rx) = channel::<(Art, String)>();
         let sys = system.to_string();
-        // libretro-thumbnails, then the app's own source (homebrew), with the same layout
-        let bases: Vec<String> = ["https://thumbnails.libretro.com", crate::brand::get().thumbnails_url]
+        // libretro-thumbnails (its server, then the GitHub repository it comes from), then the
+        // app's own source (homebrew), with the same layout
+        let mut bases: Vec<String> = ["https://thumbnails.libretro.com", crate::brand::get().thumbnails_url]
             .iter()
             .filter(|b| !b.is_empty())
             .map(|b| format!("{b}/{}", url_encode(system)))
             .collect();
+        bases.insert(1, github_base(system));
         let _ = std::thread::Builder::new().name("covers".into()).spawn(move || {
             for (art, game) in rx {
                 let Some((png, none)) = paths(&sys, art, &game) else { continue };
-                if png.exists() || none.exists() {
+                if png.exists() || recently_missing(&none) {
                     continue;
                 }
                 let _ = std::fs::create_dir_all(png.parent().unwrap());
@@ -161,7 +181,7 @@ impl Covers {
         if png.exists() {
             return Status::Ready(png);
         }
-        if !fetch || none.exists() {
+        if !fetch || recently_missing(&none) {
             return Status::Missing;
         }
         let key = (art, game.to_string());
@@ -204,5 +224,26 @@ mod tests {
     fn libretro_names() {
         assert_eq!(libretro_name("Warp & Warp (Japan)"), "Warp _ Warp (Japan)");
         assert_eq!(url_encode("Dig Dug (Japan)"), "Dig%20Dug%20%28Japan%29");
+    }
+
+    #[test]
+    fn github_repository_of_a_system() {
+        assert_eq!(github_base("Funtech - Super Acan"), "https://raw.githubusercontent.com/libretro-thumbnails/Funtech_-_Super_Acan/master");
+        assert_eq!(github_base("Casio - PV-1000"), "https://raw.githubusercontent.com/libretro-thumbnails/Casio_-_PV-1000/master");
+    }
+
+    /// A fresh marker holds the download back; an old one (or none) lets it be tried again.
+    #[test]
+    fn missing_marker_expires() {
+        let dir = std::env::temp_dir().join(format!("emu-covers-marker-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let m = dir.join("game.missing");
+        assert!(!recently_missing(&m), "no marker");
+        std::fs::write(&m, b"").unwrap();
+        assert!(recently_missing(&m), "fresh marker");
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs((RETRY_DAYS + 1) * 86_400);
+        std::fs::File::options().write(true).open(&m).unwrap().set_modified(old).unwrap();
+        assert!(!recently_missing(&m), "expired marker");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

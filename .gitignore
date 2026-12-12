@@ -7,6 +7,7 @@ target/
 /reference/obj_dir/
 /reference/acan-ref
 /reference/*.mem
+/reference/mister/
 
 # --- content that must never be committed: games, BIOS, third-party cores ---
 # Put them in these folders (or anywhere else outside the repo). Commercial ROMs and BIOS

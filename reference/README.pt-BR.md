@@ -43,9 +43,10 @@ Limitações da simulação em si (nossas, não do core):
 
 ## Uso
 
-Requisitos: Verilator 5 e um compilador C++17; Python 3. O core MiSTer não está neste repositório: o
-`Makefile` o procura em `_referencias/mister-59ba275` (uma cópia local, fora do git, registrada em
-[Referências](../docs/references.pt-BR.md)); `make MISTER=/other/path` aponta para outra cópia.
+Requisitos: Verilator 5 e um compilador C++17; Python 3; Git. O core MiSTer não está neste repositório: o
+`Makefile` o baixa em `reference/mister/` (fora do git) no commit registrado em
+[Referências](../docs/references.pt-BR.md), `59ba275`, na primeira compilação (ou com `make -C reference fetch`);
+`make MISTER=/other/path` usa outra cópia.
 
 ```bash
 make -C reference                          # builds reference/acan-ref (~10 s)
@@ -117,7 +118,7 @@ próprio `sim_top.sv`, e a RAM é lida pela porta `ss_wram` do core).
 
 | Parte | Licença |
 |---|---|
-| O core MiSTer (`_referencias/mister-59ba275`, não incluído aqui) | GPL-2.0 (o arquivo `LICENSE` dele) |
+| O core MiSTer (`reference/mister`, baixado, não incluído aqui) | GPL-2.0 (o arquivo `LICENSE` dele) |
 | O resto desta pasta | GPL-2.0 ou posterior (como no Mil Capivaras: é compilado junto com o core GPL-2.0, e o V-Bear é GPL-3.0) |
 
 A referência é um programa separado: não é ligada ao emulador.

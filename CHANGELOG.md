@@ -9,6 +9,9 @@ All notable changes to V-Bear.
   passed `game.zip#member.bin`, a path the core could not read. The core now lists `zip|7z` (a test keeps it
   equal to the info file) and reads the whole archive when given such a path. Checked in RetroArch 1.22.2:
   .zip, .7z, a member of each, Super Dragon Force's two-file .zip and a loose .bin all load.
+- **libretro: `display_version = "Git"` in `v_bear_libretro.info`**, as in libretro-super, where it said 0.5.1.
+  The Buildbot builds `main`, and the core already reports its version (from `Cargo.toml`) to RetroArch, so the
+  info file no longer goes stale at each release.
 
 ## [0.5.3] - 2026-12-12
 

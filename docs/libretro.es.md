@@ -86,7 +86,7 @@ bien.
 El de V-Bear (`crates/v-bear-libretro/v_bear_libretro.info`) tiene `display_name = "Funtech - Super A'Can
 (V-Bear)"`, `manufacturer = "Funtech"`, `systemname = "Super A'Can"`, `systemid = "super_acan"`,
 `database = "Funtech - Super Acan"` (el nombre del conjunto No-Intro copiado en libretro-database),
-`supported_extensions = "bin|can|zip|7z"`, `license = "GPLv3"`, `needs_fullpath = "true"` (el core lee el archivo por sí mismo),
+`supported_extensions = "bin|can|zip|7z"`, `license = "GPLv3"`, `display_version = "Git"` (el Buildbot compila `main`, no una versión; el propio core informa la versión de `Cargo.toml`, así que el archivo no cambia en cada versión), `needs_fullpath = "true"` (el core lee el archivo por sí mismo),
 `database_match_archive_member = "true"` (la lista conserva el `.zip` o `.7z`, que Super Dragon Force necesita),
 `savestate = "true"`, `savestate_features = "serialized"` (con `"basic"` RetroArch se niega a rebobinar), `cheats = "false"` y `core_options = "false"`, una `description` corta, y lista los cuatro
 archivos de BIOS como `firmware0` a `firmware3`, con rutas `supracan/<archivo>`. No se probó si el escáner de contenido de

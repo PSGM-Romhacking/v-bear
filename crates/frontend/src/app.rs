@@ -266,6 +266,8 @@ pub struct App {
     about_icon: Option<egui::TextureHandle>,
     /// Title and cover name of each file, identified by CRC32 (cached by modification time).
     ids: std::collections::HashMap<PathBuf, Ident>,
+    /// Reads the library's files for `ids` in the background.
+    reader: crate::idents::Reader,
     /// Game info sheets (system data + embedded sheets).
     sheets: crate::sheets::Sheets,
     /// Covers/screens from libretro-thumbnails and the textures already loaded.
@@ -349,6 +351,7 @@ impl App {
             screen_fitted: false,
             menu_open: false,
             dialog: Dialog::None,
+            // only the start of the file dialogs: the library lists a folder the user chose
             rom_dir: std::env::current_dir().unwrap_or_default(),
             cfg,
             cur_game: None,
@@ -372,6 +375,7 @@ impl App {
             thumbs: Default::default(),
             library_filter: String::new(),
             ids: Default::default(),
+            reader: crate::idents::Reader::start(sys.multi_file_roms, cc.egui_ctx.clone()),
             sheets: crate::sheets::Sheets::load(sys),
             about_icon: None,
             library_art: crate::covers::Art::from_key(&pr.library_art),
@@ -421,7 +425,7 @@ impl App {
             && let Some(g) = app.cfg.recent.first().filter(|g| g.is_file()).cloned() {
                 app.load_game(&g);
             }
-        app.games = crate::rom::list(&app.rom_dir, sys.extensions);
+        app.games = app.library_games();
         let mut warn: Vec<String> = app.cfg.unreachable.iter().map(|p| trf("{path} was not found; using the default for now.", &[("path", &p.display())])).collect();
         warn.extend(lang_errors);
         if let crate::config::Portable::ReadOnly(d) = crate::config::portable() {
@@ -496,10 +500,20 @@ impl App {
         self.rom_dir = d;
     }
 
+    /// The games of the ROM folder, once one was chosen (in the library, Emulation › Folders or
+    /// as an argument). Never the folder the program was started from: on Windows that is
+    /// usually Downloads, full of archives that are not games.
+    fn library_games(&self) -> Vec<PathBuf> {
+        match &self.cfg.rom_dir {
+            Some(d) if *d == self.rom_dir => crate::rom::list(d, self.sys.extensions),
+            _ => vec![],
+        }
+    }
+
     /// Reads the ROM folder again: files added, removed or renamed while the app is open.
     fn refresh_games(&mut self) {
         self.bios_found = None;
-        self.games = crate::rom::list(&self.rom_dir, self.sys.extensions);
+        self.games = self.library_games();
         self.notify(trf("Game list updated: {n} games", &[("n", &self.games.len())]));
     }
 

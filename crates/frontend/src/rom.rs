@@ -37,6 +37,27 @@ pub fn read(path: &Path, multi: bool) -> Result<Vec<u8>, String> {
     Ok(parts.concat())
 }
 
+/// Largest game the library reads to identify it. Far above any cartridge; what goes past it is
+/// not a game (in a Downloads folder: installers, videos, other archives) and keeps its file name.
+pub const MAX_IDENTIFY: u64 = 64 << 20;
+
+/// Size of the game `read` would return, from the file system or the archive's directory,
+/// without unpacking anything. `None` when the file can't be opened or the archive is invalid.
+pub fn size(path: &Path, multi: bool) -> Option<u64> {
+    let ext = |x: &str| path.extension().is_some_and(|e| e.eq_ignore_ascii_case(x));
+    let total = |sizes: &mut dyn Iterator<Item = u64>| if multi { sizes.sum() } else { sizes.max().unwrap_or(0) };
+    if ext("7z") {
+        let r = sevenz_rust::SevenZReader::open(path, sevenz_rust::Password::empty()).ok()?;
+        return Some(total(&mut r.archive().files.iter().filter(|e| !e.is_directory() && e.has_stream()).map(|e| e.size())));
+    }
+    if ext("zip") {
+        let mut z = zip::ZipArchive::new(std::fs::File::open(path).ok()?).ok()?;
+        let sizes: Vec<u64> = (0..z.len()).filter_map(|i| z.by_index_raw(i).ok().filter(|e| e.is_file()).map(|e| e.size())).collect();
+        return Some(total(&mut sizes.into_iter()));
+    }
+    std::fs::metadata(path).ok().map(|m| m.len())
+}
+
 /// Writes the game in `src` (a file, or a .zip/.7z with its parts) as a single file at `dest`: the
 /// parts joined, largest first. Returns what was written.
 pub fn export_joined(src: &Path, dest: &Path) -> Result<Vec<u8>, String> {

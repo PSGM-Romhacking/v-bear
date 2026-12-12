@@ -16,21 +16,29 @@ impl App {
     }
 
     /// Game name to display and the cover name in libretro-thumbnails, if the
-    /// info sheet has one. Reads the file only when it changes.
+    /// info sheet has one. The file is read in the background (`idents`), only when it
+    /// changes; until it arrives, the file name.
     pub(super) fn game_name(&mut self, path: &Path) -> (String, Option<String>) {
         let mtime = std::fs::metadata(path).and_then(|m| m.modified()).ok();
-        let id = match self.ids.get(path) {
-            Some(i) if i.mtime == mtime => i.clone(),
+        match self.ids.get(path) {
+            Some(i) if i.mtime == mtime => (display(path, i), i.thumbnail.clone()),
             _ => {
-                let id = match crate::rom::read(path, self.sys.multi_file_roms) {
-                    Ok(rom) => self.identify(path, &rom),
-                    Err(_) => Ident { mtime, title: None, thumbnail: None, sheet: None },
-                };
-                self.ids.insert(path.to_path_buf(), id.clone());
-                id
+                self.reader.ask(path);
+                (stem(path), None)
             }
-        };
-        (display(path, &id), id.thumbnail)
+        }
+    }
+
+    /// Identifies the files the background reader has finished (too large or unreadable:
+    /// no sheet, the file name stays).
+    pub(super) fn take_identified(&mut self) {
+        for (path, rom) in self.reader.done() {
+            let id = match rom {
+                Some(rom) => self.identify(&path, &rom),
+                None => Ident { mtime: std::fs::metadata(&path).and_then(|m| m.modified()).ok(), title: None, thumbnail: None, sheet: None },
+            };
+            self.ids.insert(path, id);
+        }
     }
 
     /// Opens the game info sheet (Help › Game info, or right-click in the library).
@@ -43,6 +51,8 @@ impl App {
             }
         };
         // no info sheet: just the file name and the key for anyone who wants to create one
+        let id = self.identify(path, &rom);
+        self.ids.insert(path.to_path_buf(), id);
         let sheet = self.sheets.for_rom(&rom).unwrap_or_else(|| crate::sheets::Sheet { title: stem(path), key: format!("crc:{:08x}", emu_api::crc32(&rom)), ..Default::default() });
         // same image as the library card
         let (name, thumb) = self.game_name(path);
@@ -87,6 +97,7 @@ impl App {
     pub(super) fn library_view(&mut self, ui: &mut egui::Ui) {
         use crate::covers::{Art, Status};
         let ctx = ui.ctx().clone();
+        self.take_identified();
         let l = self.look;
         let art = self.library_art;
         let q = self.library_filter.to_lowercase();
@@ -372,7 +383,11 @@ impl App {
             ui.set_max_width(560.0);
             ui.label(RichText::new(trf("Welcome to {name}", &[("name", &brand.name)])).font(crate::theme::bold(l.f.xxl)).color(l.p.text_main));
             ui.add_space(6.0);
-            l.hint(ui, &trf("No games in {folder}.", &[("folder", &self.rom_dir.display())]));
+            if self.cfg.rom_dir.as_ref() == Some(&self.rom_dir) {
+                l.hint(ui, &trf("No games in {folder}.", &[("folder", &self.rom_dir.display())]));
+            } else {
+                l.hint(ui, &tr("Choose the folder where your games are."));
+            }
             ui.add_space(14.0);
             choose = l.primary(ui, &tr("Choose the ROM folder…")).clicked();
         });

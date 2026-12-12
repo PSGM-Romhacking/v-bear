@@ -13,6 +13,7 @@ pub mod crashlog;
 pub mod debugger;
 pub mod gamepad;
 pub mod i18n;
+pub mod idents;
 pub mod keys;
 pub mod menu;
 pub mod platform;

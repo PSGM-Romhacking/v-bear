@@ -32,7 +32,7 @@ libretro-build-linux-x64:
     - .libretro-rust-linux-x64-default
     - .core-defs
   script:
-    - cargo build --release --target ${TARGET_ARCH} --package v-bear-libretro
+    - cargo build --release --locked --target ${TARGET_ARCH} --package v-bear-libretro
   after_script:
     - mv target/${TARGET_ARCH}/release/libv_bear_libretro.so ${CORENAME}_libretro.so
     - if [ $STRIP_CORE_LIB -eq 1 ]; then $STRIP --strip-unneeded ${CORENAME}_libretro.so; fi
@@ -43,7 +43,7 @@ libretro-build-windows-x64:
     - .libretro-rust-windows-x64-default
     - .core-defs
   script:
-    - cargo build --release --target ${TARGET_ARCH} --package v-bear-libretro
+    - cargo build --release --locked --target ${TARGET_ARCH} --package v-bear-libretro
   after_script:
     - mv target/${TARGET_ARCH}/release/v_bear_libretro.dll ${CORENAME}_libretro.dll
     - if [ $STRIP_CORE_LIB -eq 1 ]; then $STRIP --strip-unneeded ${CORENAME}_libretro.dll; fi

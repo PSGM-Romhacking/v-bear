@@ -2,6 +2,24 @@
 
 All notable changes to V-Bear.
 
+## [Unreleased]
+
+- **The window did not open, and memory went past 1.5 GB, when started from Downloads (Windows, issue #1).** With no
+  ROM folder chosen yet, the library listed the folder the program was started from and, to identify each
+  `.zip`/`.7z`/`.bin`, unpacked every file of it on the interface's thread before the first frame. Now:
+  - the library lists only a folder the user chose (in the library, Emulation › Folders, as an argument, or the
+    folder of a game opened); until then it asks for one;
+  - the files are read in the background (`crates/frontend/src/idents.rs`); a game shows its file name until it
+    is identified;
+  - files over 64 MiB (by the archive's directory, before unpacking) are not read to be identified.
+  Measured with an 800 MB `.zip` in the folder: peak memory went from 1.73 GB to 140 MB, and the window opens at once.
+- **"No cover" for every game.** thumbnails.libretro.com answers 404 for every image (seen on 2026-12-12, for every
+  system), and each 404 left a permanent `.none` marker, so the covers would not come back even after the server
+  did. Now the libretro-thumbnails repository on GitHub (where the server's files come from) is the second source,
+  and a missing image is tried again after 7 days (`.missing` marker; the old `.none` ones are ignored).
+- **Reference simulation (`reference/`):** the `Makefile` now downloads the MiSTer core by itself, at the recorded
+  commit (`59ba275`), into `reference/mister/` (outside git), instead of expecting a local copy elsewhere.
+
 ## [0.5.2] - 2026-11-03
 
 - **Magical Pool: the cue vanished in the shot-power menu.** A sprite's horizontal position wraps at 512 (MAME

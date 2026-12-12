@@ -256,7 +256,7 @@ pub extern "C" fn retro_api_version() -> c_uint {
 /// The game's bytes, from its path: a loose file, or all the files inside a `.zip` or `.7z`, joined
 /// largest first (the order of the mask ROMs, as in the standalone app).
 fn read_content(path: &str) -> Option<Vec<u8>> {
-    let p = std::path::Path::new(path);
+    let p = std::path::Path::new(archive_path(path));
     let ext = |x: &str| p.extension().is_some_and(|e| e.eq_ignore_ascii_case(x));
     let mut parts: Vec<Vec<u8>> = Vec::new();
     if ext("zip") {
@@ -290,6 +290,19 @@ fn read_content(path: &str) -> Option<Vec<u8>> {
     (!joined.is_empty()).then_some(joined)
 }
 
+/// RetroArch names a file chosen inside an archive `game.zip#member.bin`; the core reads the whole
+/// archive (a game may be split in several members), so the part after `#` is dropped.
+fn archive_path(path: &str) -> &str {
+    let lower = path.to_ascii_lowercase();
+    [".zip#", ".7z#"].iter().find_map(|a| lower.find(a).map(|i| &path[..i + a.len() - 1])).unwrap_or(path)
+}
+
+/// The extensions the core loads: the game files and the archives it opens itself (as in
+/// `v_bear_libretro.info`), so that RetroArch hands it a .zip or .7z as it is.
+fn valid_extensions() -> String {
+    INFO.extensions.iter().copied().chain(["zip", "7z"]).collect::<Vec<_>>().join("|")
+}
+
 /// # Safety
 /// `info` must point to a writable `retro_system_info`.
 #[unsafe(no_mangle)]
@@ -298,7 +311,7 @@ pub unsafe extern "C" fn retro_get_system_info(info: *mut RetroSystemInfo) {
         return;
     }
     static TEXTS: OnceLock<(CString, CString)> = OnceLock::new();
-    let (name, exts) = TEXTS.get_or_init(|| (CString::new(INFO.name).unwrap_or_default(), CString::new(INFO.extensions.join("|")).unwrap_or_default()));
+    let (name, exts) = TEXTS.get_or_init(|| (CString::new(INFO.name).unwrap_or_default(), CString::new(valid_extensions()).unwrap_or_default()));
     unsafe {
         *info = RetroSystemInfo {
             library_name: name.as_ptr(),
@@ -645,6 +658,21 @@ mod tests {
     unsafe extern "C" fn poll() {}
     unsafe extern "C" fn input(port: c_uint, _dev: c_uint, _idx: c_uint, id: c_uint) -> i16 {
         (port == 0 && id == pad_id(PadButton::Start) && *PRESS_START.lock().unwrap()) as i16
+    }
+
+    #[test]
+    fn archive_members_and_extensions() {
+        assert_eq!(archive_path("/r/Sango Fighter (Taiwan).zip#Sango Fighter (Taiwan).bin"), "/r/Sango Fighter (Taiwan).zip");
+        assert_eq!(archive_path("/r/a b.7Z#x.bin"), "/r/a b.7Z");
+        assert_eq!(archive_path("/r/#1/game.bin"), "/r/#1/game.bin");
+        let exts = valid_extensions();
+        let info = include_str!("../v_bear_libretro.info");
+        let listed = info.lines().find_map(|l| l.strip_prefix("supported_extensions = ")).unwrap().trim_matches('"');
+        let mut a: Vec<_> = exts.split('|').collect();
+        let mut b: Vec<_> = listed.split('|').collect();
+        a.sort_unstable();
+        b.sort_unstable();
+        assert_eq!(a, b, "the core and v_bear_libretro.info must list the same extensions");
     }
 
     /// The core through the C API gives the same frames as the core used directly, and a

@@ -2,7 +2,7 @@
 
 All notable changes to V-Bear.
 
-## [Unreleased]
+## [0.5.3] - 2026-12-12
 
 - **The window did not open, and memory went past 1.5 GB, when started from Downloads (Windows, issue #1).** With no
   ROM folder chosen yet, the library listed the folder the program was started from and, to identify each

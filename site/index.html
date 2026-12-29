@@ -47,20 +47,22 @@
 
   <section id="download">
     <h2 data-i18n="dl_title">Download</h2>
-    <p class="sub" data-i18n="dl_sub">Version 0.5.3.</p>
+    <p class="sub" data-i18n="dl_sub">Version 0.6.0.</p>
     <div class="tablewrap"><table class="dl">
-      <tr><td>Linux x86-64</td><td><a class="btn primary" href="https://github.com/PSGM-Romhacking/v-bear/releases/download/v0.5.3/v-bear-0.5.3-linux-x86_64.AppImage" download>AppImage</a></td><td class="n"><code>v-bear-0.5.3-linux-x86_64.AppImage</code><br><span class="dash" data-i18n="dl_glibc">glibc 2.27 or newer (Ubuntu 18.04, Debian 10, RHEL 8 and later)</span></td></tr>
-      <tr><td>Windows 10/11</td><td><a class="btn primary" href="https://github.com/PSGM-Romhacking/v-bear/releases/download/v0.5.3/v-bear-0.5.3-windows-x86_64.exe" download>.exe</a></td><td class="n"><code>v-bear-0.5.3-windows-x86_64.exe</code></td></tr>
-      <tr><td>FreeBSD 14+</td><td><a class="btn primary" href="https://github.com/PSGM-Romhacking/v-bear/releases/download/v0.5.3/v-bear-0.5.3-freebsd-x86_64.tar.gz" download>.tar.gz</a></td><td class="n"><code>v-bear-0.5.3-freebsd-x86_64.tar.gz</code></td></tr>
-      <tr><td>RetroArch</td><td><a class="btn" href="https://github.com/PSGM-Romhacking/v-bear/releases/download/v0.5.3/v_bear_libretro-0.5.3-linux-x86_64.zip" download>Linux</a> <a class="btn" href="https://github.com/PSGM-Romhacking/v-bear/releases/download/v0.5.3/v_bear_libretro-0.5.3-windows-x86_64.zip" download>Windows</a> <a class="btn" href="https://github.com/PSGM-Romhacking/v-bear/releases/download/v0.5.3/v_bear_libretro-0.5.3-freebsd-x86_64.zip" download>FreeBSD</a></td><td class="n"><code>v_bear_libretro-0.5.3-*.zip</code></td></tr>
+      <tr><td>Linux x86-64</td><td><a class="btn primary" href="https://github.com/PSGM-Romhacking/v-bear/releases/download/v0.6.0/v-bear-0.6.0-linux-x86_64.AppImage" download>AppImage</a></td><td class="n"><code>v-bear-0.6.0-linux-x86_64.AppImage</code><br><span class="dash" data-i18n="dl_glibc">glibc 2.27 or newer (Ubuntu 18.04, Debian 10, RHEL 8 and later)</span></td></tr>
+      <tr><td>Windows 10/11</td><td><a class="btn primary" href="https://github.com/PSGM-Romhacking/v-bear/releases/download/v0.6.0/v-bear-0.6.0-windows-x86_64.exe" download>.exe</a></td><td class="n"><code>v-bear-0.6.0-windows-x86_64.exe</code></td></tr>
+      <tr><td>FreeBSD 14+</td><td><a class="btn primary" href="https://github.com/PSGM-Romhacking/v-bear/releases/download/v0.6.0/v-bear-0.6.0-freebsd-x86_64.tar.gz" download>.tar.gz</a></td><td class="n"><code>v-bear-0.6.0-freebsd-x86_64.tar.gz</code><br><span class="dash" data-i18n="dl_bsd">sound needs the package alsa-plugins</span></td></tr>
+      <tr><td>RetroArch</td><td><a class="btn" href="https://github.com/PSGM-Romhacking/v-bear/releases/download/v0.6.0/v_bear_libretro-0.6.0-linux-x86_64.zip" download>Linux</a> <a class="btn" href="https://github.com/PSGM-Romhacking/v-bear/releases/download/v0.6.0/v_bear_libretro-0.6.0-windows-x86_64.zip" download>Windows</a> <a class="btn" href="https://github.com/PSGM-Romhacking/v-bear/releases/download/v0.6.0/v_bear_libretro-0.6.0-freebsd-x86_64.zip" download>FreeBSD</a></td><td class="n"><code>v_bear_libretro-0.6.0-*.zip</code></td></tr>
     </table></div>
     <div class="card changes">
-      <h3><span>0.5.3</span> <small>2026-12-12</small></h3>
+      <h3><span>0.6.0</span></h3>
       <ul>
-        <li data-i18n="cl13">The window opens at once even when started from a folder full of archives, such as Downloads (it took minutes and over 1.5 GB of memory). The library waits for you to choose the ROM folder.</li>
-        <li data-i18n="cl14">Covers download again: the libretro thumbnail server stopped answering, so its copy on GitHub is used, and games left without a cover are tried again.</li>
+        <li data-i18n="cl15">Debugger: the video memory as tiles, the palette, the video registers and the code. Click a dot on the screen to see which routine drew it and where in the game the data came from.</li>
+        <li data-i18n="cl16">Lua scripts with the function names of BizHawk, and the same tools on the command line: made for translating and studying games.</li>
+        <li data-i18n="cl17">A battery save that cannot be read is no longer replaced by an empty one: the error is shown instead.</li>
+        <li data-i18n="cl18">RetroArch: a damaged .7z no longer closes it, and its cheats keep working after a reset or a loaded state.</li>
       </ul>
-      <a class="more" href="https://github.com/PSGM-Romhacking/v-bear/blob/main/CHANGELOG.md" data-i18n="cl_all">Full changelog (in Portuguese) →</a>
+      <a class="more" href="https://github.com/PSGM-Romhacking/v-bear/blob/main/CHANGELOG.md" data-i18n="cl_all">Full changelog →</a>
     </div>
     <details class="sha">
       <summary data-i18n="dl_sha">SHA-256 of every file of this version</summary>
@@ -93,10 +95,10 @@
     <h2 data-i18n="feat_title">Features</h2>
     <p class="sub" data-i18n="feat_sub">Everything you expect from a modern emulator.</p>
     <div class="grid two">
-      <div class="card"><h3 data-i18n="f2_t">Save states and rewind</h3><p data-i18n="f2_d">Multiple slots, fast forward and rewind while you hold a key or button.</p><a class="more" href="https://github.com/PSGM-Romhacking/v-bear/blob/main/README.md" data-i18n="more">Learn more →</a></div>
-      <div class="card"><h3 data-i18n="f3_t">GIF and MP4 recording</h3><p data-i18n="f3_d">Capture screenshots, GIFs and MP4 videos (MP4 needs ffmpeg).</p><a class="more" href="https://github.com/PSGM-Romhacking/v-bear/blob/main/README.md" data-i18n="more">Learn more →</a></div>
-      <div class="card"><h3 data-i18n="f4_t">Debugger and cheats</h3><p data-i18n="f4_d">CPU, memory and tile viewers, plus a cheat manager.</p><a class="more" href="https://github.com/PSGM-Romhacking/v-bear/blob/main/README.md" data-i18n="more">Learn more →</a></div>
-      <div class="card"><h3 data-i18n="f5_t">libretro core</h3><p data-i18n="f5_d">Play inside RetroArch on Linux, Windows and FreeBSD.</p><a class="more" href="https://github.com/PSGM-Romhacking/v-bear/blob/main/README.md#retroarch" data-i18n="more">Learn more →</a></div>
+      <div class="card"><h3 data-i18n="f2_t">Save states and rewind</h3><p data-i18n="f2_d">Multiple slots, fast forward and rewind while you hold a key or button.</p><a class="more" href="https://github.com/PSGM-Romhacking/v-bear/blob/main/docs/manual.md" data-i18n="more">Learn more →</a></div>
+      <div class="card"><h3 data-i18n="f3_t">GIF and MP4 recording</h3><p data-i18n="f3_d">Capture screenshots, GIFs and MP4 videos (MP4 needs ffmpeg).</p><a class="more" href="https://github.com/PSGM-Romhacking/v-bear/blob/main/docs/manual.md" data-i18n="more">Learn more →</a></div>
+      <div class="card"><h3 data-i18n="f4_t">Debugger and cheats</h3><p data-i18n="f4_d">Memory, tiles, palette and code viewers, Lua scripts and a cheat manager.</p><a class="more" href="https://github.com/PSGM-Romhacking/v-bear/blob/main/docs/manual.md#tools" data-i18n="more">Learn more →</a></div>
+      <div class="card"><h3 data-i18n="f5_t">libretro core</h3><p data-i18n="f5_d">Play inside RetroArch on Linux, Windows and FreeBSD.</p><a class="more" href="https://github.com/PSGM-Romhacking/v-bear/blob/main/docs/libretro.md" data-i18n="more">Learn more →</a></div>
     </div>
   </section>
 
@@ -112,7 +114,7 @@
       <figure class="game"><img src="img/snaps/rebel-star.png" alt="Rebel Star" loading="lazy"><figcaption><b>Rebel Star</b><span class="st" data-i18n="st_run">No bugs found</span></figcaption></figure>
       <figure class="game"><img src="img/snaps/sango-fighter.png" alt="Sango Fighter" loading="lazy"><figcaption><b>Sango Fighter</b><span class="st warn" data-i18n="st_vis2">Visual glitches</span></figcaption></figure>
       <figure class="game"><img src="img/snaps/speedy-dragon.png" alt="Speedy Dragon" loading="lazy"><figcaption><b>Speedy Dragon</b><span class="st" data-i18n="st_run">No bugs found</span></figcaption></figure>
-      <figure class="game"><img src="img/snaps/super-dragon-force.png" alt="Super Dragon Force" loading="lazy"><figcaption><b>Super Dragon Force</b><span class="st warn" data-i18n="st_frz">Freezes around battles</span></figcaption></figure>
+      <figure class="game"><img src="img/snaps/super-dragon-force.png" alt="Super Dragon Force" loading="lazy"><figcaption><b>Super Dragon Force</b><span class="st warn" data-i18n="st_rare">Rarely freezes</span></figcaption></figure>
       <figure class="game"><img src="img/snaps/super-taiwanese-baseball-league.png" alt="Super Taiwanese Baseball League" loading="lazy"><figcaption><b>Super Taiwanese Baseball League</b><span class="st" data-i18n="st_run">No bugs found</span></figcaption></figure>
       <figure class="game"><img src="img/snaps/the-son-of-evil.png" alt="The Son of Evil" loading="lazy"><figcaption><b>The Son of Evil</b><span class="st warn" data-i18n="st_rare">Rarely freezes</span></figcaption></figure>
     </div>
@@ -130,7 +132,7 @@
       <figure><a href="img/couch-menu.png"><img src="img/couch-menu.png" alt="Quick menu" loading="lazy"></a><figcaption data-i18n="s6">Quick menu</figcaption></figure>
       <figure><a href="img/folders.png"><img src="img/folders.png" alt="Folders, including BIOS and battery saves" loading="lazy"></a><figcaption data-i18n="s7">Folders: BIOS, battery saves and more</figcaption></figure>
       <figure><a href="img/cheats.png"><img src="img/cheats.png" alt="Cheats" loading="lazy"></a><figcaption data-i18n="s8">Cheats</figcaption></figure>
-      <figure><a href="img/debugger-memory.png"><img src="img/debugger-memory.png" alt="Memory viewer" loading="lazy"></a><figcaption data-i18n="s9">Memory viewer</figcaption></figure>
+      <figure><a href="img/debugger-memory.png"><img src="img/debugger-memory.png" alt="Debugger: memory" loading="lazy"></a><figcaption data-i18n="s9">Debugger: memory</figcaption></figure>
     </div>
   </section>
 

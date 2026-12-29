@@ -122,7 +122,7 @@ casi todos los textos:
 - [ ] un juego en ejecución: los mensajes de la parte superior (guardar estado, captura de pantalla, avance rápido);
 - [ ] **Emulación › Controles y atajos…** y **Ayuda › Controles**;
 - [ ] **Emulación › Carpetas…**;
-- [ ] **Herramientas › Depurador…** y **Herramientas › Trucos…** (las dos pestañas);
+- [ ] **Herramientas › Depurador…** (todas las pestañas), **Herramientas › Scripts Lua…** y **Herramientas › Trucos…** (las dos pestañas);
 - [ ] **Ayuda › Ficha del juego…** y **Ayuda › Acerca de**;
 - [ ] el menú rápido (botón Inicio/Guía de un mando, o **Vídeo › Modo sofá** y Esc).
 

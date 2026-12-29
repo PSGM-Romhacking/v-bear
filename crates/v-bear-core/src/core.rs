@@ -2,7 +2,7 @@
 //! see. This is the only file that knows both sides; the machine's own types stay
 //! behind it.
 
-use emu_api::{BiosFile, Button, Core, Frame, PadButton, SystemInfo};
+use emu_api::{BiosFile, Button, Core, DebugGroup, DebugView, Frame, Machine, PadButton, SystemInfo, WatchEvent};
 
 use crate::bios::{self, Bios};
 use crate::cart::Cartridge;
@@ -76,17 +76,29 @@ const PAD_MAP: [(PadButton, Pad); 12] = [
     (PadButton::Right, Pad::Right),
 ];
 
+/// The RetroPad bit of an A'Can button.
+pub fn pad_bit(button: Pad) -> u16 {
+    PAD_MAP.iter().find(|(_, b)| *b == button).map_or(0, |(id, _)| id.bit())
+}
+
 pub struct VBearCore {
     sample_rate: u32,
     bios: Option<Bios>,
     console: Option<Console>,
     /// Shown before a game is loaded.
     blank: Vec<u32>,
+    /// The debugger is open (kept from one game to the next).
+    debugging: bool,
 }
 
 impl VBearCore {
     pub fn new(sample_rate: u32) -> Self {
-        Self { sample_rate, bios: None, console: None, blank: vec![0; WIDTH * HEIGHT] }
+        Self { sample_rate, bios: None, console: None, blank: vec![0; WIDTH * HEIGHT], debugging: false }
+    }
+
+    /// With the system files already read, for the app's command-line tools.
+    pub fn with_bios(sample_rate: u32, bios: Option<Bios>) -> Self {
+        Self { bios, ..Self::new(sample_rate) }
     }
 
     /// The machine, for the app's command-line tools (tests, captures).
@@ -107,7 +119,9 @@ impl Core for VBearCore {
 
     fn load(&mut self, rom: &[u8]) -> Result<(), String> {
         let cart = Cartridge::from_bytes(rom.to_vec(), String::new()).map_err(|e| e.to_string())?;
-        self.console = Some(Console::new(cart, self.bios.clone()));
+        let mut console = Console::new(cart, self.bios.clone());
+        console.set_tracing(self.debugging);
+        self.console = Some(console);
         Ok(())
     }
 
@@ -118,13 +132,21 @@ impl Core for VBearCore {
     }
 
     fn run_frame(&mut self, pads: &[u16]) {
+        self.run_frame_watched(pads, &mut |_, _| {});
+    }
+
+    fn machine(&mut self) -> Option<Box<dyn Machine + '_>> {
+        Some(Box::new(self.console.as_mut()?.view()))
+    }
+
+    fn run_frame_watched(&mut self, pads: &[u16], on_event: &mut dyn FnMut(&mut dyn Machine, &WatchEvent)) {
         let Some(c) = &mut self.console else { return };
         for (pad, &bits) in c.pads.iter_mut().zip(pads) {
             for (from, to) in PAD_MAP {
                 pad.set(to, bits & from.bit() != 0);
             }
         }
-        c.run_frame();
+        c.run_frame_watched(on_event);
     }
 
     fn video(&self) -> Frame<'_> {
@@ -156,6 +178,21 @@ impl Core for VBearCore {
             Some(c) => &mut c.bus.wram,
             None => &mut [],
         }
+    }
+
+    fn debug_views(&self) -> Vec<DebugView> {
+        self.console.as_ref().map_or_else(Vec::new, |c| crate::views::all(&c.bus.video, c.bus.trace.as_deref()))
+    }
+
+    fn set_debugging(&mut self, on: bool) {
+        self.debugging = on;
+        if let Some(c) = &mut self.console {
+            c.set_tracing(on);
+        }
+    }
+
+    fn debug_item(&self, view: &str, item: usize) -> Vec<DebugGroup> {
+        self.console.as_ref().map_or_else(Vec::new, |c| crate::views::item(&c.bus.video, c.bus.trace.as_deref(), view, item))
     }
 
     fn battery_ram(&self) -> Option<&[u8]> {

@@ -226,6 +226,7 @@ Bloques de 8 palabras en `$100/$120/$140/$160` [1][18][29]. ⚠ MiSTer implement
   (registros de sprite) · bits 10/9 decremento.
 - MiSTer: **bus master real** (BR/BG/BGACK, ciclos de 4 clocks, CPU detenida).
   MAME: instantáneo, con casos especiales para staiwbbl y rebelst.
+- Una transferencia que escribe en un registro de control de DMA no inicia otra (`um6619_dma.sv`, y V-Bear).
 
 ### Controles [26][1]
 

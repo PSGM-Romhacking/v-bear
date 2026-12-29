@@ -1,13 +1,15 @@
 //! The machine: wires the CPUs, memory, video, sound and input together and
 //! runs them line by line.
 
-use m68k::{CpuCore, CpuType, CycleBatchControl, CycleBatchExit};
+use m68k::{CpuCore, CpuType, CycleBatchControl, CycleBatchExit, CycleBoundaryEvent};
 
 use crate::audio::Audio;
 use crate::bios::Bios;
 use crate::bus::{Bus, irq};
 use crate::cart::Cartridge;
 use crate::input::Pad;
+use crate::trace::Trace;
+use crate::watch::{self, Boundary, Handler, View};
 use crate::video::{HEIGHT, LINES};
 
 /// Master clock (crystal U13).
@@ -69,14 +71,26 @@ impl Console {
     }
 
     /// Turns the console off and on: everything starts over except the
-    /// cartridge's battery SRAM.
+    /// cartridge's battery SRAM. The RAM and the SRAM keep their addresses (see `restore`).
     pub fn reset(&mut self) {
         let cart = std::mem::take(&mut self.bus.cart);
         let mut fresh = Self::new(cart, self.bus.bios.take());
+        let mut wram = std::mem::take(&mut self.bus.wram);
+        wram.copy_from_slice(&fresh.bus.wram);
+        fresh.bus.wram = wram;
         fresh.bus.sram = std::mem::take(&mut self.bus.sram);
         fresh.bus.sram_dirty = self.bus.sram_dirty;
         fresh.bus.video.frame = std::mem::take(&mut self.bus.video.frame);
+        fresh.set_tracing(self.bus.trace.is_some());
+        fresh.bus.watch = self.bus.watch.take();
         *self = fresh;
+    }
+
+    /// Starts or stops recording who writes what, for the debugger (`trace.rs`).
+    pub fn set_tracing(&mut self, on: bool) {
+        if on != self.bus.trace.is_some() {
+            self.bus.trace = on.then(|| Box::new(Trace::new(&self.cpu)));
+        }
     }
 
     /// Debug aid: runs `n` instructions one at a time, printing each PC.
@@ -93,9 +107,12 @@ impl Console {
 
     /// Saves the machine state in memory.
     pub fn snapshot(&self) -> Result<Snapshot, String> {
+        let mut bus = self.bus.clone();
+        bus.trace = None;
+        bus.watch = None;
         Ok(Snapshot {
             cpu: serde_json::to_string(&self.cpu).map_err(|e| e.to_string())?,
-            bus: self.bus.clone(),
+            bus,
             overshoot: self.overshoot,
             frame_no: self.frame_no,
         })
@@ -103,9 +120,23 @@ impl Console {
 
     /// Puts back a state from `snapshot`. The battery SRAM keeps its
     /// current contents, as on a real console, but counts as changed.
+    ///
+    /// The work RAM is copied into the buffer already in use: libretro frontends keep the
+    /// address given by `retro_get_memory_data` (RetroArch's cheats write to it every frame),
+    /// so it must stay valid while the game is loaded.
     pub fn restore(&mut self, snap: &Snapshot) -> Result<(), String> {
+        // Everything that can fail comes first: a refused state changes nothing.
+        snap.bus.check_sizes()?;
         self.cpu = serde_json::from_str(&snap.cpu).map_err(|e| e.to_string())?;
         let mut bus = snap.bus.clone();
+        bus.trace = self.bus.trace.take();
+        bus.watch = self.bus.watch.take();
+        if let Some(t) = &mut bus.trace {
+            t.state_loaded(&self.cpu, &self.bus, &snap.bus);
+        }
+        let mut wram = std::mem::take(&mut self.bus.wram);
+        wram.copy_from_slice(&bus.wram);
+        bus.wram = wram;
         bus.cart = std::mem::take(&mut self.bus.cart);
         bus.bios = self.bus.bios.take();
         bus.sram = std::mem::take(&mut self.bus.sram);
@@ -170,12 +201,26 @@ impl Console {
         &self.bus.cart.name
     }
 
+    /// The machine as scripts see it (`watch.rs`).
+    pub fn view(&mut self) -> View<'_> {
+        let pc = self.cpu.pc & 0xFF_FFFF;
+        View { cpu: &mut self.cpu, bus: &mut self.bus, pc }
+    }
+
     /// Runs the machine for one video frame.
     pub fn run_frame(&mut self) {
+        self.run_frame_watched(&mut |_, _| {});
+    }
+
+    /// The same, telling `handler` about the accesses watched.
+    pub fn run_frame_watched(&mut self, handler: Handler) {
         for (i, pad) in self.pads.iter().enumerate() {
             self.bus.snd.bus().pads[i] = pad.bits();
         }
         self.audio.samples.clear();
+        if let Some(t) = &mut self.bus.trace {
+            t.frame += 1;
+        }
         if crate::debug::on("vregs") {
             eprintln!("--- frame {}", self.frame_no + 1);
         }
@@ -189,7 +234,7 @@ impl Console {
                 self.bus.video.render_line(next as usize);
             }
             for slice in 0..SLICES {
-                self.run_cpu(slice);
+                self.run_cpu(slice, handler);
                 self.bus.snd.run(SND_CYCLES_PER_SLICE, &mut self.audio.samples);
                 if std::mem::take(&mut self.bus.snd.bus().mailbox) {
                     self.bus.raise(irq::MAILBOX);
@@ -226,7 +271,7 @@ impl Console {
         }
     }
 
-    fn run_cpu(&mut self, slice: i32) {
+    fn run_cpu(&mut self, slice: i32, handler: Handler) {
         let slice_start = slice * CPU_CYCLES_PER_SLICE;
         let mut budget = CPU_CYCLES_PER_SLICE - self.overshoot;
         while budget > 0 {
@@ -239,16 +284,28 @@ impl Console {
             }
             self.cpu.set_irq(self.bus.ipl());
             let trace = self.trace_live;
-            let result = self.cpu.run_for_cycles_with_hook(&mut self.bus, budget, |cpu, bus, _| {
-                if trace {
-                    let op = bus.read16(cpu.pc);
-                    let ext = bus.read16(cpu.pc + 2);
-                    let ext2 = bus.read16(cpu.pc + 4);
-                    eprintln!("{:06X} {op:04X} {ext:04X} {ext2:04X} D0={:08X} A0={:08X}", cpu.pc & 0xFF_FFFF, cpu.dar[0], cpu.dar[8]);
-                }
-                cpu.set_irq(bus.ipl());
-                if bus.stall > 0 { CycleBatchControl::Return } else { CycleBatchControl::Continue }
-            });
+            let result = if self.bus.trace.is_some() || self.bus.watch.is_some() {
+                self.cpu.run_for_cycles_with_boundary_hook(&mut self.bus, budget, |cpu, bus, event| {
+                    if matches!(event, CycleBoundaryEvent::InterruptEntry { .. }) {
+                        debug_boundary(cpu, bus, Boundary::Interrupt, handler);
+                        return CycleBatchControl::Continue; // the hook below does not see it
+                    }
+                    debug_boundary(cpu, bus, Boundary::Instruction, handler);
+                    cpu.set_irq(bus.ipl());
+                    if bus.stall > 0 { CycleBatchControl::Return } else { CycleBatchControl::Continue }
+                })
+            } else {
+                self.cpu.run_for_cycles_with_hook(&mut self.bus, budget, |cpu, bus, _| {
+                    if trace {
+                        let op = bus.read16(cpu.pc);
+                        let ext = bus.read16(cpu.pc + 2);
+                        let ext2 = bus.read16(cpu.pc + 4);
+                        eprintln!("{:06X} {op:04X} {ext:04X} {ext2:04X} D0={:08X} A0={:08X}", cpu.pc & 0xFF_FFFF, cpu.dar[0], cpu.dar[8]);
+                    }
+                    cpu.set_irq(bus.ipl());
+                    if bus.stall > 0 { CycleBatchControl::Return } else { CycleBatchControl::Continue }
+                })
+            };
             let mut used = result.cycles;
             match result.exit {
                 CycleBatchExit::Stopped => used = used.max(budget), // waits for an interrupt
@@ -270,6 +327,9 @@ impl Console {
                 }
                 CycleBatchExit::BudgetExhausted | CycleBatchExit::BoundaryRequested => {}
             }
+            if !matches!(result.exit, CycleBatchExit::Stopped | CycleBatchExit::BudgetExhausted | CycleBatchExit::BoundaryRequested) {
+                debug_boundary(&mut self.cpu, &mut self.bus, Boundary::Exception, handler);
+            }
             self.bus.tick_frc(used.max(0) as u32);
             budget -= used;
             let pos = slice_start + (CPU_CYCLES_PER_SLICE - budget).clamp(0, CPU_CYCLES_PER_SLICE);
@@ -278,5 +338,14 @@ impl Console {
             self.bus.video.hpos = (pos as u32 * dots / CPU_CYCLES_PER_LINE as u32) as u16;
         }
         self.overshoot = -budget;
+    }
+}
+/// Between two instructions, with the debugger or a script looking.
+fn debug_boundary(cpu: &mut CpuCore, bus: &mut Bus, now: Boundary, handler: Handler) {
+    if let Some(t) = &mut bus.trace {
+        if now == Boundary::Instruction { t.instruction(cpu) } else { t.exception(cpu) }
+    }
+    if bus.watch.is_some() {
+        watch::boundary(cpu, bus, now, handler);
     }
 }

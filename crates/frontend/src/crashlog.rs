@@ -2,10 +2,26 @@
 //! message, where it happened, the version, the system and the game that was running, so a
 //! tester can attach it. The next start shows where the report is (`take_pending`).
 
+use std::cell::Cell;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 static GAME: Mutex<Option<String>> = Mutex::new(None);
+
+thread_local! {
+    /// This thread is inside [`contain`].
+    static CONTAINED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Runs `f`, turning a panic into `None`, without an error report: for libraries that panic on
+/// damaged files (the .7z decoder does). What `f` changes must still be good if it stops halfway.
+pub fn contain<R>(f: impl FnOnce() -> R) -> Option<R> {
+    let before = CONTAINED.replace(true);
+    let r = catch_unwind(AssertUnwindSafe(f)).ok();
+    CONTAINED.set(before);
+    r
+}
 
 fn dir() -> Option<PathBuf> {
     Some(crate::config::app_dir()?.join("crashes"))
@@ -21,6 +37,9 @@ fn marker() -> Option<PathBuf> {
 pub fn install() {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
+        if CONTAINED.get() {
+            return; // handled by the caller: the program goes on
+        }
         let _ = write(info); // a failure here must not hide the original panic
         previous(info);
     }));

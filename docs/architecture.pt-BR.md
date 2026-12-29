@@ -43,7 +43,8 @@ As licenças dos crates estão listadas no README.
 | Metadados | `SystemInfo`: nome, extensões, nome no libretro-thumbnails, formato da capa, botões, FPS, resolução, identificação por hash |
 | Taxa de quadros | `Core::fps()` (padrão: a de `SystemInfo`) |
 | Opções | `Core::options()` / `set_option()`, como as *core options* do libretro |
-| Depuração | `debug_views()`: imagens (com grade opcional) e tabelas em grupos |
+| Depuração | `debug_views()`: imagens (com grade opcional) e tabelas em grupos; `debug_item()`: o que há em um ponto, tile ou cor e quem escreveu, registrado enquanto `set_debugging(true)` |
+| Scripts | `machine()`: as memórias, os registradores e o desmontador; `run_frame_watched()`: um quadro que avisa os acessos aos endereços vigiados |
 
 O que o Super A'Can faz com cada linha:
 
@@ -74,6 +75,8 @@ O que o Super A'Can faz com cada linha:
 | `input.rs` | o registrador de deslocamento de 16 bits do controle |
 | `state.rs` | o formato do arquivo de save state |
 | `debug.rs` | chaves de depuração lidas uma vez de `V_BEAR_DEBUG` (`snd`, `t65`, `dma`, `irq`...), para o modo de teste sem janela |
+| `views.rs`, `trace.rs` | o que o depurador mostra (tiles, paleta, registradores de vídeo) e o registro de quem escreveu cada palavra |
+| `watch.rs`, `disasm.rs` | o que os scripts usam: os endereços vigiados e as memórias, e o desmontador de 68000 |
 | `games.rs` | banco de jogos (identificação por CRC32) e os textos dos jogos |
 
 ## O frontend
@@ -85,6 +88,10 @@ são o que o app repassa: `brand::set(Brand { name, id, version, icon_png, about
 repo_url, bezels, free_games, thumbnails_url })` e os textos de idioma do próprio app
 (`i18n::add_catalog`).
 
+`debugger.rs` e `code.rs` são a janela do depurador, e `lua.rs` executa os scripts ([Scripts Lua](lua.pt-BR.md)): cada um
+é uma corrotina com o próprio estado Lua, sem acesso a programas, à rede ou a arquivos fora da sua pasta. O core não
+sabe nada de Lua. As [ferramentas sem janela](tools.pt-BR.md) ficam em `crates/v-bear/src/tools.rs`.
+
 ## Testes
 
 `cargo test --workspace` roda tudo o que não precisa de jogo:
@@ -94,7 +101,10 @@ repo_url, bezels, free_games, thumbnails_url })` e os textos de idioma do própr
   mais significativo, a caixa de correio e os latches, e uma voz de sampler em loop;
 - `state.rs`: o arquivo de save state faz o ciclo de ida e volta e rejeita outro jogo, outra versão de formato e lixo;
 - `crates/v-bear/src/main.rs`: os textos dos jogos são válidos (verificado pelo frontend);
-- `crates/v-bear-libretro`: a API C do libretro corresponde ao core e os estados fazem o ciclo de ida e volta.
+- `crates/v-bear-libretro`: a API C do libretro corresponde ao core e os estados fazem o ciclo de ida e volta;
+- `crates/v-bear-core/tests/`: a RAM mantém o endereço e estados danificados são recusados (`states.rs`), e o depurador
+  diz quem escreveu uma palavra, por CPU e por DMA (`who_wrote.rs`), com pequenos programas feitos no teste;
+- `crates/v-bear/tests/`: as funções Lua e as ferramentas na linha de comando.
 
 `crates/v-bear-core/tests/contract.rs` executa um jogo real pelo contrato `emu-api` (900 quadros:
 uma imagem na maior parte do tempo, a quantidade certa de som, e um save state que torna os 120 quadros seguintes

@@ -123,7 +123,7 @@ nearly every text:
 - [ ] a game running: the messages at the top (save state, screenshot, fast forward);
 - [ ] **Emulation › Controls and shortcuts…** and **Help › Controls**;
 - [ ] **Emulation › Folders…**;
-- [ ] **Tools › Debugger…** and **Tools › Cheats…** (both tabs);
+- [ ] **Tools › Debugger…** (every tab), **Tools › Lua scripts…** and **Tools › Cheats…** (both tabs);
 - [ ] **Help › Game info…** and **Help › About**;
 - [ ] the quick menu (Home/Guide button on a controller, or **Video › Couch mode** and Esc).
 

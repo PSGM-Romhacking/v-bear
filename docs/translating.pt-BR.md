@@ -122,7 +122,7 @@ quase todos os textos:
 - [ ] um jogo em execução: as mensagens no alto (salvar estado, captura de tela, avanço rápido);
 - [ ] **Emulação › Configurar controles e atalhos…** e **Ajuda › Controles**;
 - [ ] **Emulação › Pastas…**;
-- [ ] **Ferramentas › Depurador…** e **Ferramentas › Trapaças…** (as duas abas);
+- [ ] **Ferramentas › Depurador…** (todas as abas), **Ferramentas › Scripts Lua…** e **Ferramentas › Trapaças…** (as duas abas);
 - [ ] **Ajuda › Ficha do jogo…** e **Ajuda › Sobre**;
 - [ ] o menu rápido (botão Home/Guia de um controle, ou **Vídeo › Modo sofá** e Esc).
 

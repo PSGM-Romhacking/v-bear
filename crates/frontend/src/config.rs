@@ -183,10 +183,12 @@ pub enum Folder {
     Saves,
     /// System files (BIOS), for systems that need them (`SystemInfo::bios`).
     Bios,
+    /// Lua scripts; the files they write go to `output` in it.
+    Lua,
 }
 
 impl Folder {
-    pub const ALL: [Folder; 8] = [Folder::States, Folder::Cheats, Folder::Covers, Folder::Languages, Folder::Screenshots, Folder::Recordings, Folder::Saves, Folder::Bios];
+    pub const ALL: [Folder; 9] = [Folder::States, Folder::Cheats, Folder::Covers, Folder::Languages, Folder::Screenshots, Folder::Recordings, Folder::Saves, Folder::Bios, Folder::Lua];
 
     /// Key in `Config::dirs`.
     pub fn key(self) -> &'static str {
@@ -199,6 +201,7 @@ impl Folder {
             Folder::Recordings => "recordings",
             Folder::Saves => "saves",
             Folder::Bios => "bios",
+            Folder::Lua => "lua",
         }
     }
 
@@ -213,6 +216,7 @@ impl Folder {
             Folder::Recordings => "Recordings",
             Folder::Saves => "Battery saves",
             Folder::Bios => "BIOS",
+            Folder::Lua => "Lua scripts",
         }
     }
 

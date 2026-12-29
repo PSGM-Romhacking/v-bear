@@ -43,7 +43,8 @@ Las licencias de los crates están listadas en el README.
 | Metadatos | `SystemInfo`: nombre, extensiones, nombre en libretro-thumbnails, forma de la carátula, botones, FPS, resolución, identificación por hash |
 | Tasa de cuadros | `Core::fps()` (por defecto: la de `SystemInfo`) |
 | Opciones | `Core::options()` / `set_option()`, como las *core options* de libretro |
-| Depuración | `debug_views()`: imágenes (con cuadrícula opcional) y tablas en grupos |
+| Depuración | `debug_views()`: imágenes (con cuadrícula opcional) y tablas en grupos; `debug_item()`: qué hay en un punto, tile o color y quién lo escribió, registrado mientras `set_debugging(true)` |
+| Scripts | `machine()`: las memorias, los registros y el desensamblador; `run_frame_watched()`: un cuadro que avisa de los accesos a las direcciones vigiladas |
 
 Lo que hace la Super A'Can con cada fila:
 
@@ -74,6 +75,8 @@ Lo que hace la Super A'Can con cada fila:
 | `input.rs` | el registro de desplazamiento de 16 bits del mando |
 | `state.rs` | el formato del archivo de save state |
 | `debug.rs` | interruptores de depuración leídos una vez desde `V_BEAR_DEBUG` (`snd`, `t65`, `dma`, `irq`...), para el modo de pruebas sin ventana |
+| `views.rs`, `trace.rs` | lo que muestra el depurador (tiles, paleta, registros de vídeo) y su registro de quién escribió cada palabra |
+| `watch.rs`, `disasm.rs` | lo que usan los scripts: las direcciones vigiladas y las memorias, y el desensamblador de 68000 |
 | `games.rs` | base de datos de juegos (identificación por CRC32) y los textos de los juegos |
 
 ## El frontend
@@ -85,6 +88,10 @@ es lo que la aplicación le pasa: `brand::set(Brand { name, id, version, icon_pn
 repo_url, bezels, free_games, thumbnails_url })` y los textos de idioma propios de la aplicación
 (`i18n::add_catalog`).
 
+`debugger.rs` y `code.rs` son la ventana del depurador, y `lua.rs` ejecuta los scripts ([Scripts Lua](lua.es.md)): cada
+uno es una corrutina con su propio estado Lua, sin acceso a programas, a la red ni a archivos fuera de su carpeta. El core
+no sabe nada de Lua. Las [herramientas sin ventana](tools.es.md) están en `crates/v-bear/src/tools.rs`.
+
 ## Pruebas
 
 `cargo test --workspace` ejecuta todo lo que no necesita un juego:
@@ -94,7 +101,10 @@ repo_url, bezels, free_games, thumbnails_url })` y los textos de idioma propios 
   más significativo, el buzón y los latches, y una voz de sampler en bucle;
 - `state.rs`: el archivo de save state hace el viaje de ida y vuelta y rechaza otro juego, otra versión de formato y basura;
 - `crates/v-bear/src/main.rs`: los textos de los juegos son válidos (lo comprueba el frontend);
-- `crates/v-bear-libretro`: la API C de libretro coincide con el core y los estados hacen el viaje de ida y vuelta.
+- `crates/v-bear-libretro`: la API C de libretro coincide con el core y los estados hacen el viaje de ida y vuelta;
+- `crates/v-bear-core/tests/`: la RAM mantiene su dirección y los estados dañados se rechazan (`states.rs`), y el depurador
+  dice quién escribió una palabra, por CPU y por DMA (`who_wrote.rs`), con pequeños programas hechos en la prueba;
+- `crates/v-bear/tests/`: las funciones Lua y las herramientas en la línea de comandos.
 
 `crates/v-bear-core/tests/contract.rs` ejecuta un juego real a través del contrato `emu-api` (900 cuadros:
 una imagen la mayor parte del tiempo, la cantidad correcta de sonido, y un save state que hace que los 120 cuadros siguientes

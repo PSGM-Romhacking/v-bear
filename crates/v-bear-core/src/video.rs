@@ -9,6 +9,10 @@ pub const LINES: u16 = 262;
 /// Lines blanked at the top and bottom in the 224-line mode.
 const OVERSCAN_CROP: usize = 8;
 
+/// Register and palette words.
+pub(crate) const REG_WORDS: usize = 512;
+pub(crate) const VRAM_SIZE: usize = 0x2_0000;
+
 /// A sprite DMA command, run by the UM6619 on the 68000 bus.
 pub struct SpriteDma {
     pub src: u32,
@@ -41,8 +45,8 @@ pub struct Video {
 impl Video {
     pub fn new() -> Self {
         Self {
-            regs: vec![0; 512],
-            vram: vec![0; 0x2_0000],
+            regs: vec![0; REG_WORDS],
+            vram: vec![0; VRAM_SIZE],
             vpos: 0,
             hpos: 0,
             odd_frame: false,
@@ -165,7 +169,7 @@ impl Default for Video {
 }
 
 /// xBGR555 to 0RGB8888.
-fn xbgr555(c: u16) -> u32 {
+pub(crate) fn xbgr555(c: u16) -> u32 {
     let ch = |v: u16| {
         let v = (v & 0x1F) as u32;
         v << 3 | v >> 2

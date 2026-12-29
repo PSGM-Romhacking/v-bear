@@ -14,6 +14,10 @@ pub mod input;
 mod render;
 pub mod sound;
 mod state;
+pub mod disasm;
+mod trace;
+mod watch;
 pub mod video;
+mod views;
 
 pub use core::{INFO, VBearCore};

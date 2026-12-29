@@ -68,8 +68,7 @@ de MAME y el número de jugadores de LaunchBox Games DB ([Referencias](reference
 ### Sonido
 
 El volumen por defecto es 30% (M silencia; `=` y `-` lo cambian). El chip de sonido de la consola emite a
-44.744 Hz, y el emulador lo remuestrea a la frecuencia de la tarjeta de sonido. No hay silenciado por canal: el
-núcleo no añade vistas de depuración propias.
+44.744 Hz, y el emulador lo remuestrea a la frecuencia de la tarjeta de sonido. No hay silenciado por canal.
 
 ### Grabación
 
@@ -86,9 +85,31 @@ medio de una grabación termina el archivo antes de salir.
 ### Herramientas
 
 - **Depurador** (ventana aparte): RAM en vivo como editor hexadecimal, con los bytes que cambiaron en
-  el último cuadro resaltados y un inspector con edición; el núcleo no añade
-  vistas propias (`Core::debug_views()` está vacío).
+  el último cuadro resaltados y un inspector con edición. El núcleo añade:
+  - **Pantalla:** la imagen del juego. Haz clic en un punto para ver todo lo que se dibuja ahí, primero lo que está
+    encima: la capa o el sprite (con su número), el tile, la entrada del mapa y quién escribió cada uno;
+  - **Tiles 4bpp / 8bpp / 2bpp:** toda la VRAM como tiles de 8×8; el número del que está bajo el ratón aparece abajo.
+    4bpp y 2bpp van en tonos de gris (la VRAM no dice qué fila de la paleta usa cada tile); 8bpp va en color.
+    Los mapas y las tablas parecen ruido aquí, igual que los tiles de otra profundidad;
+  - **Paleta:** los 256 colores, 16 por fila;
+  - **Video:** los registros de la pantalla, los sprites, las cuatro capas y el plano ROZ, como están al final del
+    cuadro (un juego puede cambiarlos a mitad de él);
+  - **Rutinas:** las rutinas que escribieron en la VRAM, la tabla de sprites, la paleta, los registros de video, el
+    sonido o la RAM de batería (hasta 60), cuántas palabras, cuántas veces se llamó a cada una y desde dónde (`IRQ`:
+    una interrupción);
+  - **Código:** el programa del 68000 desensamblado. Sigue el programa (`>` marca la próxima instrucción) o se queda en
+    la dirección escrita; un clic en un salto va al destino, y un clic en la dirección de una instrucción en las otras
+    pestañas la abre aquí.
+
+  Un clic en un tile o en un color también muestra quién lo escribió: **Escrito por** (dirección de la instrucción),
+  **Rutina**, **Leído de** (dónde estaban los datos), **RAM escrita por** (si vinieron de un búfer en la RAM: quién lo
+  llenó, a menudo la rutina que descomprime o dibuja el texto) y **Última ROM leída**. Tras un DMA el origen es
+  exacto; tras una escritura de la CPU es la última dirección que el programa leyó antes, correcta en un bucle de
+  copia y solo una pista en otro código. El registro empieza al abrir el depurador: para lo que se dibujó antes, deja
+  el depurador abierto y entra de nuevo en la pantalla.
   Estado de ejecución: en marcha / en pausa, pausa, avanzar 1 cuadro.
+- **Scripts Lua** ([Scripts Lua](lua.es.md)): scripts que leen las memorias, reciben aviso de los accesos a ellas y
+  dibujan sobre la imagen, con los nombres de función de BizHawk.
 - **Trucos**, en dos pestañas:
   - **Códigos:** los códigos del juego (valor editable, valor actual en vivo, **Escribir ahora**,
     **Quitar** y **Fijar**, que bloquea el valor en cada cuadro) y el formulario **NUEVO CÓDIGO**;
@@ -131,7 +152,7 @@ Para jugar desde el sofá, en una TV o en una portátil, sin teclado ni ratón:
 
 ### Interfaz
 
-- Barra de menús al estilo de escritorio (Archivo, Emulación, Audio, Vídeo, Grabación, Herramientas, Ayuda).
+- Barra de menús al estilo de escritorio (Archivo, Emulación, BIOS, Audio, Vídeo, Grabación, Herramientas, Ayuda).
 - **Idiomas:** inglés (por defecto), portugués y español, cambiados en vivo; más idiomas
   solo necesitan un archivo JSON ([`docs/translating.md`](translating.es.md)).
 - Se guardan las preferencias, la carpeta de ROMs, los juegos recientes, las teclas y los mandos.
@@ -155,6 +176,7 @@ incorporados. Al ejecutarse, crea:
 | `~/.config/v-bear/cheats/` | trucos (`.cht`) |
 | `~/.config/v-bear/covers/` | tus propias carátulas (opcional) |
 | `~/.config/v-bear/languages/` | tus propias traducciones (opcional) |
+| `~/.config/v-bear/lua/` | tus scripts Lua, y lo que escriben en `output/` (opcional) |
 | `~/.config/v-bear/cache/covers/` | carátulas descargadas (se puede borrar a voluntad) |
 | `~/.config/v-bear/usage.json` | tiempo de juego e historial de juego |
 | `~/.config/v-bear/crashes/` | informes de error, solo si el programa llegó a cerrarse por un error |
@@ -217,8 +239,8 @@ incluir tu nombre de usuario.
 
 ### Carpetas, tus propias carátulas y nuevos idiomas
 
-**Emulación › Carpetas…** lista todas las carpetas (ROMs, estados guardados, trucos, carátulas propias,
-idiomas, capturas de pantalla, grabaciones), cada una con **Abrir**, **Cambiar…** y **Predeterminada**.
+**Emulación › Carpetas…** lista todas las carpetas (ROMs, estados guardados, trucos, partidas de
+batería, BIOS, carátulas propias, idiomas, scripts Lua, capturas de pantalla, grabaciones), cada una con **Abrir**, **Cambiar…** y **Predeterminada**.
 
 **Carátulas propias.** Pon PNG en la carpeta de carátulas con la estructura de libretro-thumbnails:
 `Named_Boxarts/` (carátula), `Named_Titles/` (pantalla de título) y `Named_Snaps/` (pantalla de juego). El
@@ -243,5 +265,6 @@ v-bear --join juego.7z salida.can  # une las partes de un juego en un archivo (s
 Las demás opciones son `-s`/`--scale N` (escala de la ventana, de 1 a 6) y `-h`/`--help`. Para pruebas hay además
 un modo sin ventana: `v-bear game.zip --frames 3600 [--bios PATH]` ejecuta esa cantidad de cuadros e imprime un
 resumen (BIOS tomada de `bios/` o de `supracan.zip` junto al juego, en la carpeta actual o junto al
-programa). Las variables de prueba (`V_BEAR_SHOT`, `V_BEAR_INPUT`, `V_BEAR_RAM`...) están en
+programa). El depurador, el desensamblador y los scripts Lua también funcionan sin ventana: ver
+[Herramientas en la línea de comandos](tools.es.md). Las variables de prueba (`V_BEAR_SHOT`, `V_BEAR_INPUT`, `V_BEAR_RAM`...) están en
 [Compatibilidad](compatibility.es.md).

@@ -21,20 +21,29 @@ impl App {
             return;
         }
         let Some(p) = self.state_path(self.slot) else { return };
-        let bytes = state_file(self.rom_hash, &self.core.save_state());
+        let res = self.write_state(&p, &self.core.save_state());
+        match res {
+            Ok(()) => {
+                self.notify(trf("State saved to slot {n}", &[("n", &self.slot)]));
+                self.lua_event(crate::lua::Kind::SaveState);
+            }
+            Err(e) => self.notify(trf("Save error: {error}", &[("error", &e)])),
+        }
+    }
+
+    /// Writes the core's state to a slot's file.
+    pub(super) fn write_state(&self, p: &Path, state: &[u8]) -> std::io::Result<()> {
+        let bytes = state_file(self.rom_hash, state);
         let res = std::fs::create_dir_all(p.parent().unwrap()).and_then(|_| {
             let tmp = p.with_extension("tmp");
             std::fs::write(&tmp, bytes)?;
-            std::fs::rename(&tmp, &p)
+            std::fs::rename(&tmp, p)
         });
         // thumbnail of the saved moment, next to the state (<game>.slotN.png)
         if res.is_ok() {
             let _ = self.frame_image(1).save(p.with_extension("png"));
         }
-        match res {
-            Ok(()) => self.notify(trf("State saved to slot {n}", &[("n", &self.slot)])),
-            Err(e) => self.notify(trf("Save error: {error}", &[("error", &e)])),
-        }
+        res
     }
 
     pub(super) fn load_state(&mut self) {
@@ -48,15 +57,21 @@ impl App {
         });
         match res {
             Ok(()) => {
-                self.cheevos.state_loaded();
-                self.history.clear();
-                self.audio.clear();
-                self.next_frame = self.now();
-                self.dirty_frame = true;
+                self.state_was_loaded();
+                self.lua_event(crate::lua::Kind::LoadState);
                 self.notify(trf("State loaded from slot {n}", &[("n", &self.slot)]));
             }
             Err(e) => self.notify(e),
         }
+    }
+
+    /// The machine jumped to another moment.
+    pub(super) fn state_was_loaded(&mut self) {
+        self.cheevos.state_loaded();
+        self.history.clear();
+        self.audio.clear();
+        self.next_frame = self.now();
+        self.dirty_frame = true;
     }
 
     /// Slot thumbnail (loads from the PNG and caches it; reloads if the file changed).

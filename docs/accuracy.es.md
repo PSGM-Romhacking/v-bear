@@ -96,22 +96,22 @@ V-Bear en cuadros, y no es fiable en una imagen quieta):
 
 | Juego | LAG | Píxeles distintos | Bytes de RAM distintos |
 |---|---|---|---|
-| Boom Zoo | 5 | **0** | 1 |
-| Formosa Duel | 9 | **0** | 9 |
+| Boom Zoo | 5 | **0** | 3 |
+| Formosa Duel | 9 | **0** | 8 |
 | Gambling Lord | 2 | 5.629 | 124 |
 | Journey to the Laugh | 9 | **0** | 2 |
-| Magical Pool | 3 | **0** | 451 |
-| Monopoly: Adventure in Africa | 2 | **0** | 1 |
+| Magical Pool | 3 | **0** | 455 |
+| Monopoly: Adventure in Africa | 2 | **0** | 47 |
 | Rebel Star | 0 | **0** | **0** |
-| Sango Fighter | −2 | 10.643 | 52 |
+| Sango Fighter | 0 | 10.643 | 25 |
 | Speedy Dragon | 6 | **0** | 37 |
 | Super Dragon Force | 16 | **0** | 868 |
 | Super Taiwanese Baseball League | 2 | **0** | 13 |
-| The Son of Evil | −4 | **0** | 6 |
+| The Son of Evil | −8 | **0** | 6 |
 
 - **Imagen idéntica, píxel por píxel y color por color, en 10 de 12 juegos.**
-- **RAM:** idéntica en Rebel Star; como máximo 13 bytes distintos de 65.536 en otros 6 (Boom Zoo, Formosa
-  Duel, Journey, Monopoly, Baseball, The Son of Evil).
+- **RAM:** idéntica en Rebel Star; como máximo 13 bytes distintos de 65.536 en otros 5 (Boom Zoo, Formosa
+  Duel, Journey, Baseball, The Son of Evil). Medido de nuevo el 29/12/2026: la 0.5.3 y la 0.6.0 dan las mismas cifras.
 - **También comparado, fuera de esta tabla:** la introducción de la BIOS (el logo "A'can"), cuadros 100 a
   125 de Boom Zoo, es idéntica en los 26 cuadros (0 píxeles de 71.680 a 5 bits por canal de color;
   comprobado a 8 bits por canal solo en el cuadro 120), con un desplazamiento constante de 1 cuadro.
@@ -145,11 +145,11 @@ propia línea. En la simulación el círculo abarca las filas 101 a 138 (centro 
 - **Gambling Lord (imagen).** Idéntica en 8 de los 26 cuadros de 290 a 315 (292, 294, 298, 302, 306, 309, 310
   y 314) y de 1.900 a 5.600 píxeles en los otros, con el mismo tipo de diferencia (1 o 2 niveles de un canal
   de color). No analizada canal por canal.
-- **Magical Pool, Speedy Dragon y Super Dragon Force (RAM).** Difieren 451, 37 y 868 bytes con la imagen
+- **Magical Pool, Speedy Dragon y Super Dragon Force (RAM).** Difieren 455, 37 y 868 bytes con la imagen
   idéntica. No investigado. Super Dragon Force viene en dos archivos de ROM (dos mask ROM); una ejecución
   anterior de la comparación usó solo uno de ellos (un error de `compare.py`, corregido), y su cifra se
   descartó. Los 868 son con los 3 MB completos y una ventana de ±40 cuadros (la mejor alineación, 16, está dentro).
-- **Unos pocos bytes en la RAM de los demás juegos** (1 a 13): en Boom Zoo en el cuadro 120, 9 bytes: 2
+- **Unos pocos bytes en la RAM de los demás juegos** (2 a 13; 47 en Monopoly): en Boom Zoo en el cuadro 120, 9 bytes: 2
   contadores con un paso de diferencia y 7 bytes en la cima de la pila del 68000. Probablemente porque los
   dos lados se detienen en puntos ligeramente distintos del cuadro (no probado; la RAM se comparó solo en un
   punto del cuadro).
@@ -190,7 +190,7 @@ de los dos es la consola.
 |---|---|---|
 | Imagen (tiles, sprites, fondos, prioridades, paleta) | 0 píxeles distintos frente al core MiSTer simulado en 10 de 12 juegos en el cuadro 300; intro de la BIOS idéntica en 26 cuadros | fuerte, en los primeros 300 cuadros |
 | Ventanas y tablas por línea | círculo de Magical Pool: 0 píxeles en los cuadros 290, 300 y 305, decidido con la simulación y con MAME | fuerte para la ventana 0; las otras ventanas no se aislaron |
-| 68000 y 65C02 (crates `m68k` y `mos6502`) | indirecta: los juegos funcionan y la RAM es idéntica en Rebel Star y difiere en hasta 13 bytes en otros 6 | débil: no se ejecutó ninguna suite de pruebas de instrucciones |
+| 68000 y 65C02 (crates `m68k` y `mos6502`) | indirecta: los juegos funcionan y la RAM es idéntica en Rebel Star y difiere en hasta 13 bytes en otros 5 | débil: no se ejecutó ninguna suite de pruebas de instrucciones |
 | Interrupciones y temporización | misma RAM e imagen que la simulación; el fundido de Sango Fighter y Gambling Lord **no** es idéntico | parcial |
 | Sonido | ninguna contra referencia: la simulación no tiene salida de audio | ninguna |
 | Controles | escenas jugadas contra MAME 0.289, listadas en [Compatibilidad](compatibility.es.md) | parcial |

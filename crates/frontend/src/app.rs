@@ -24,6 +24,7 @@ mod menus;
 mod nav;
 mod recording;
 mod screen;
+mod scripts;
 mod state;
 use emu_api::{Core, SystemInfo};
 use crate::theme;
@@ -109,6 +110,37 @@ impl Filter {
 enum Col {
     Key,
     Pad,
+}
+
+/// A game's battery save, as found on disk.
+#[derive(Debug, PartialEq)]
+enum Battery {
+    None,
+    /// From the saves folder.
+    Saved(Vec<u8>),
+    /// From a `<game>.sav` next to the game: older versions kept it there, and so do other emulators.
+    Beside(Vec<u8>, PathBuf),
+}
+
+/// `<saves folder>/<game>.sav`.
+fn battery_path(game: &Path) -> Option<PathBuf> {
+    let stem = game.file_stem()?.to_string_lossy().into_owned();
+    Some(Folder::Saves.dir()?.join(format!("{stem}.sav")))
+}
+
+/// Reads the battery save at `saved` or, if there is none, at `beside`. Only a missing file counts
+/// as "no save": with one that exists but can't be read, the game would start blank and its next
+/// write would replace a good save.
+fn read_battery(saved: Option<&Path>, beside: &Path) -> Result<Battery, String> {
+    let read = |p: &Path| match std::fs::read(p) {
+        Ok(data) => Ok(Some(data)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(trf("The game was not started, to protect its battery save, which can't be read: {file} ({error})", &[("file", &p.display()), ("error", &e)])),
+    };
+    if let Some(data) = saved.map(read).transpose()?.flatten() {
+        return Ok(Battery::Saved(data));
+    }
+    Ok(read(beside)?.map_or(Battery::None, |data| Battery::Beside(data, beside.to_path_buf())))
 }
 
 #[derive(PartialEq)]
@@ -197,6 +229,7 @@ pub struct App {
     filter: Filter,
     /// Tools › Debugger and a frame advance it asked for (runs once while paused).
     debugger: crate::debugger::Debugger,
+    lua: crate::lua::Scripts,
     step_frame: bool,
     /// Tools › Cheats (codes of the current game, held every frame).
     cheats: crate::cheats::Cheats,
@@ -335,6 +368,7 @@ impl App {
             filter: Filter::from_name(&pr.filter),
             frame: pr.frame.clone(),
             debugger: Default::default(),
+            lua: Default::default(),
             step_frame: false,
             cheats: Default::default(),
             bezel_tex: Default::default(),
@@ -456,6 +490,15 @@ impl App {
                         }
                     }
                 }
+                // before the core changes games: with an unreadable save the game is not started
+                let battery = match read_battery(battery_path(p).as_deref(), &p.with_extension("sav")) {
+                    Ok(b) => b,
+                    Err(e) => {
+                        self.dialog = Dialog::Error(e);
+                        return;
+                    }
+                };
+                self.lua_stop_all(); // they were written for the game that was open
                 if let Err(e) = self.core.load(&rom) {
                     self.dialog = Dialog::Error(e);
                     return;
@@ -468,7 +511,7 @@ impl App {
                 self.cur_game = Some(p.to_path_buf());
                 crate::crashlog::set_game(Some(p));
                 self.session = Some((p.to_string_lossy().into_owned(), crate::usage::now(), 0.0));
-                self.load_battery();
+                self.load_battery(battery);
                 self.cheats.load(self.cheats_path(p));
                 let id = self.identify(p, &rom);
                 self.ids.insert(p.to_path_buf(), id);
@@ -643,6 +686,7 @@ impl App {
             r.stop();
             self.finishing.push(r);
         }
+        self.lua_stop_all();
         self.core = (self.sys.create)(self.audio.rate);
         self.history.clear();
         self.audio.clear();
@@ -736,31 +780,20 @@ impl App {
         }
     }
 
-    /// `<saves folder>/<game>.sav`.
-    fn battery_path(&self) -> Option<PathBuf> {
-        let stem = self.cur_game.as_ref()?.file_stem()?.to_string_lossy().into_owned();
-        Some(Folder::Saves.dir()?.join(format!("{stem}.sav")))
-    }
-
     /// Puts the game's .sav back into the core (if the core has battery RAM).
-    fn load_battery(&mut self) {
+    fn load_battery(&mut self, save: Battery) {
         self.battery_saved.clear();
         if self.core.battery_ram().is_none() {
             return;
         }
-        if let Some(data) = self.battery_path().and_then(|p| std::fs::read(p).ok()) {
-            self.core.load_battery(&data);
-            self.battery_saved = self.core.battery_ram().unwrap_or_default().to_vec();
-            return;
-        }
-        // none in the saves folder yet: a <game>.sav next to the game (older versions kept it
-        // there, and so do other emulators) is used, and copied into the saves folder at the
-        // next write (battery_saved stays empty, so that write happens)
-        let beside = self.cur_game.as_ref().map(|g| g.with_extension("sav"));
-        if let Some(data) = beside.as_ref().and_then(|p| std::fs::read(p).ok()) {
-            self.core.load_battery(&data);
-            self.notify(trf("Battery save taken from {file}", &[("file", &beside.as_ref().unwrap().display())]));
-            return;
+        match save {
+            Battery::Saved(data) => self.core.load_battery(&data),
+            Battery::Beside(data, file) => {
+                self.core.load_battery(&data);
+                self.notify(trf("Battery save taken from {file}", &[("file", &file.display())]));
+                return; // battery_saved stays empty: the next write copies it into the saves folder
+            }
+            Battery::None => {}
         }
         self.battery_saved = self.core.battery_ram().unwrap_or_default().to_vec();
     }
@@ -775,7 +808,7 @@ impl App {
             return;
         }
         let ram = ram.to_vec();
-        let Some(p) = self.battery_path() else { return };
+        let Some(p) = self.cur_game.as_deref().and_then(battery_path) else { return };
         let res = std::fs::create_dir_all(p.parent().unwrap()).and_then(|_| {
             let tmp = p.with_extension("tmp");
             std::fs::write(&tmp, &ram)?;
@@ -930,6 +963,7 @@ impl eframe::App for App {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.lua_stop_all();
         self.flush_battery();
         self.end_session();
     }
@@ -970,13 +1004,14 @@ impl eframe::App for App {
         self.quick_menu(&ctx);
         self.couch_hints(&ctx);
         let core: Option<&mut dyn Core> = if self.loaded { Some(self.core.as_mut()) } else { None };
-        let req = self.debugger.show(&ctx, &self.look, self.sys, core, self.paused);
+        let req = self.debugger.show(&ctx, &self.look, self.sys, core, self.paused, self.lua.recording());
         if req.toggle_pause && self.loaded {
             self.paused = !self.paused;
         }
         self.step_frame |= req.step;
         let core: Option<&mut dyn Core> = if self.loaded { Some(self.core.as_mut()) } else { None };
         self.cheats.show(&ctx, &self.look, self.sys, core);
+        self.lua_window(&ctx);
         // only when it changes: each window command requests a new frame
         let title = self.title();
         if title != self.last_title {
@@ -1016,7 +1051,7 @@ fn size_text(n: u32) -> String {
 }
 
 /// Opens the folder in the file manager (creates it if it doesn't exist yet).
-fn open_folder(dir: Option<PathBuf>) {
+pub(crate) fn open_folder(dir: Option<PathBuf>) {
     if let Some(d) = dir {
         let _ = std::fs::create_dir_all(&d);
         crate::platform::open_folder(&d);
@@ -1116,5 +1151,28 @@ mod frame_tests {
         let t = blurred_cover(&ctx, &p).expect("texture");
         assert_eq!(t.size(), [32, 48]);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod battery_tests {
+    use super::*;
+
+    #[test]
+    fn only_a_missing_file_counts_as_no_save() {
+        let dir = std::env::temp_dir().join(format!("emu-battery-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (saved, beside) = (dir.join("saved.sav"), dir.join("beside.sav"));
+        assert_eq!(read_battery(Some(&saved), &beside), Ok(Battery::None));
+        std::fs::write(&beside, b"old").unwrap();
+        assert_eq!(read_battery(Some(&saved), &beside), Ok(Battery::Beside(b"old".to_vec(), beside.clone())));
+        std::fs::write(&saved, b"new").unwrap();
+        assert_eq!(read_battery(Some(&saved), &beside), Ok(Battery::Saved(b"new".to_vec())));
+        // there, but it can't be read (a folder gives the error on every system, even as root):
+        // an error, not "no save", nor the older one next to the game
+        std::fs::remove_file(&saved).unwrap();
+        std::fs::create_dir(&saved).unwrap();
+        assert!(read_battery(Some(&saved), &beside).unwrap_err().contains("saved.sav"));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

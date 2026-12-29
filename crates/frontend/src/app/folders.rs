@@ -31,7 +31,7 @@ impl App {
         }
         let groups = [
             (tr("Games and progress"), progress, None),
-            (tr("Your files"), vec![info(Folder::Covers), info(Folder::Languages)], Some(tr("Covers: Named_Boxarts, Named_Titles and Named_Snaps folders, PNGs named after the game. Languages: Help › Language › Export translation template…"))),
+            (tr("Your files"), vec![info(Folder::Covers), info(Folder::Languages), info(Folder::Lua)], Some(tr("Covers: Named_Boxarts, Named_Titles and Named_Snaps folders, PNGs named after the game. Languages: Help › Language › Export translation template…"))),
             (tr("Screenshots and recordings"), vec![info(Folder::Screenshots), info(Folder::Recordings)], None),
         ];
         let app = short_path(crate::config::app_dir().as_deref());

@@ -44,7 +44,8 @@ pub struct LineOut {
 
 const MOSAIC: [(i32, i32); 8] = [(1, 1), (2, 2), (4, 2), (4, 4), (4, 8), (8, 8), (16, 8), (16, 16)];
 
-fn map_size(code: u16) -> (u32, u32) {
+/// Tilemap size as log2 of the width and height in tiles.
+pub(crate) fn map_size(code: u16) -> (u32, u32) {
     match code & 0xF {
         0x2 => (4, 4),
         0x4 => (5, 5),
@@ -55,9 +56,48 @@ fn map_size(code: u16) -> (u32, u32) {
     }
 }
 
-fn sext(v: u32, bits: u32) -> i32 {
+pub(crate) fn sext(v: u32, bits: u32) -> i32 {
     let shift = 32 - bits;
     ((v as i32) << shift) >> shift
+}
+
+/// An opaque dot of a layer or sprite, for the debugger.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Dot {
+    /// 0-3 tilemaps, 4 ROZ, 5 sprites.
+    pub layer: usize,
+    /// Sprite number (0 for the others).
+    pub sprite: usize,
+    /// VRAM byte address of the map entry (the word that names the tile), if there is one.
+    pub entry: Option<usize>,
+    /// VRAM byte address of the tile, or of the byte in a bitmap.
+    pub tile: usize,
+    /// Bytes from `tile` on that belong to it.
+    pub len: usize,
+    pub index: u8,
+}
+
+/// Everything opaque at dot `x` of line `y`, and the palette index shown there.
+pub fn probe(v: &Video, x: usize, y: usize, width: usize) -> (Vec<Dot>, u8) {
+    let mut dots = Vec::new();
+    let mut seen = |px: usize, d: Dot| {
+        if px == x {
+            dots.push(d);
+        }
+    };
+    let flags = v.reg(0x08);
+    for g in 0..4 {
+        if flags & (0x80 >> g) != 0 {
+            tilemap(v, g, y, width, &mut Layer::default(), &mut seen);
+        }
+    }
+    if flags & 0x04 != 0 {
+        roz(v, y, width, &mut Layer::default(), &mut seen);
+    }
+    if flags & 0x08 != 0 {
+        sprites(v, y, width, &mut seen);
+    }
+    (dots, line(v, y, width).index[x])
 }
 
 pub fn line(v: &Video, y: usize, width: usize) -> LineOut {
@@ -67,16 +107,16 @@ pub fn line(v: &Video, y: usize, width: usize) -> LineOut {
     #[allow(clippy::needless_range_loop)] // g is also the layer number
     for g in 0..4 {
         if flags & (0x80 >> g) != 0 {
-            tilemap(v, g, y, width, &mut layers[g]);
+            tilemap(v, g, y, width, &mut layers[g], &mut |_, _| {});
         }
     }
     if flags & 0x04 != 0 {
-        roz(v, y, width, &mut layers[4]);
+        roz(v, y, width, &mut layers[4], &mut |_, _| {});
     }
     window(v, 0, flags & 0x02 != 0, y, width, &mut layers[5]);
     window(v, 1, flags & 0x01 != 0 && v.reg(0x1D8) != 0, y, width, &mut layers[6]);
 
-    let sprites = if flags & 0x08 != 0 { Some(sprites(v, y, width)) } else { None };
+    let sprites = if flags & 0x08 != 0 { Some(sprites(v, y, width, &mut |_, _| {})) } else { None };
     let mut out = LineOut { index: [0; MAX_W], mask_drawn: false };
     for x in 0..width {
         out.index[x] = mix(&layers, sprites.as_ref(), v.sprite_masked_frame, x);
@@ -87,23 +127,28 @@ pub fn line(v: &Video, y: usize, width: usize) -> LineOut {
 
 // ---- tilemaps ----------------------------------------------------------------
 
-fn tilemap(v: &Video, g: usize, y: usize, width: usize, out: &mut Layer) {
-    let b = 0x100 + 0x20 * g as u32;
-    let flags = v.reg(b);
-    let tile_mode = v.reg(b + 2);
-    let map_base = v.reg(b + 8) as usize;
-    let mode = v.reg(b + 0xA);
-
-    // Depth: $F001F0 bits 2-0 for layers 0 and 1; 2 and 3 are always 2bpp.
-    // region 0 = 8bpp, 1 = 4bpp, 2 = 2bpp.
-    let region: usize = match (g, v.reg(0x1F0) & 7) {
+/// Depth of tilemap `g`: 0 = 8bpp, 1 = 4bpp, 2 = 2bpp. $F001F0 bits 2-0 set it for layers 0
+/// and 1; 2 and 3 are always 2bpp.
+pub(crate) fn tilemap_region(v: &Video, g: usize) -> usize {
+    match (g, v.reg(0x1F0) & 7) {
         (0 | 1, 0) => 2,
         (0 | 1, 1 | 3) => 1,
         (0, 2) => 0,
         (1, 2) => 1,
         (0, _) => 0,
         _ => 2,
-    };
+    }
+}
+
+/// `seen` gets every opaque dot; the renderer passes an empty one, which compiles to nothing.
+fn tilemap(v: &Video, g: usize, y: usize, width: usize, out: &mut Layer, seen: &mut impl FnMut(usize, Dot)) {
+    let b = 0x100 + 0x20 * g as u32;
+    let flags = v.reg(b);
+    let tile_mode = v.reg(b + 2);
+    let map_base = v.reg(b + 8) as usize;
+    let mode = v.reg(b + 0xA);
+
+    let region = tilemap_region(v, g);
     let (xs_log, ys_log) = map_size(flags >> 8);
     let x_mask: i32 = (1 << (xs_log + 3)) - 1;
     let y_mask: i32 = (1 << (ys_log + 3)) - 1;
@@ -141,6 +186,7 @@ fn tilemap(v: &Video, g: usize, y: usize, width: usize, out: &mut Layer) {
     let mut cached = usize::MAX;
     let mut row = [0u8; 8];
     let (mut flip_x, mut pal, mut tie) = (0, 0u8, false);
+    let mut tile = 0;
 
     for px in 0..width {
         let pos = px as i32 + line_scroll;
@@ -153,6 +199,7 @@ fn tilemap(v: &Video, g: usize, y: usize, width: usize, out: &mut Layer) {
             cached = cell;
             let entry = v.vram_word(((map_base & 0x7FFF) << 1) + cell);
             let tile_no = (entry as usize & 0x3FF) + bank;
+            tile = tile_no << (6 - region);
             let py = (real_y as usize & 7) ^ if entry & 0x0400 != 0 { 7 } else { 0 };
             let row_byte = (tile_no << (6 - region)) + (py << (3 - region));
             for (i, b) in row.iter_mut().take(8 >> region).enumerate() {
@@ -172,13 +219,15 @@ fn tilemap(v: &Video, g: usize, y: usize, width: usize, out: &mut Layer) {
             out.index[px] = if region == 0 { pix } else { pal << 4 | pix };
             out.opaque[px] = true;
             out.tie[px] = tie;
+            let entry = ((((map_base & 0x7FFF) << 1) + cell) * 2) & 0x1_FFFF;
+            seen(px, Dot { layer: g, sprite: 0, entry: Some(entry), tile: tile & 0x1_FFFF, len: 64 >> region, index: out.index[px] });
         }
     }
 }
 
 // ---- ROZ ---------------------------------------------------------------------
 
-fn roz(v: &Video, y: usize, width: usize, out: &mut Layer) {
+fn roz(v: &Video, y: usize, width: usize, out: &mut Layer, seen: &mut impl FnMut(usize, Dot)) {
     let r = |o: u32| v.reg(0x180 + o);
     let mode = r(0x0);
     let tile_mode = r(0x2);
@@ -268,11 +317,8 @@ fn roz(v: &Video, y: usize, width: usize, out: &mut Layer) {
         if !outside {
             let mx = (src_x & (x_limit - 1)) as usize;
             let my = (src_y & (y_limit - 1)) as usize;
-            let entry = if need_map {
-                v.vram_word(map_base + (((my >> 3) << xs_log) | (mx >> 3)))
-            } else {
-                0
-            };
+            let entry_at = map_base + (((my >> 3) << xs_log) | (mx >> 3));
+            let entry = if need_map { v.vram_word(entry_at) } else { 0 };
             let tile_no = (entry as usize & 0x3FF) + tile_bank;
             let tpx = (mx & 7) ^ if entry & 0x0800 != 0 { 7 } else { 0 };
             let tpy = (my & 7) ^ if entry & 0x0400 != 0 { 7 } else { 0 };
@@ -309,6 +355,9 @@ fn roz(v: &Video, y: usize, width: usize, out: &mut Layer) {
                 out.index[px] = if region == 0 || region == 4 || bitmap { raw } else { pal << 4 | raw };
                 out.opaque[px] = true;
                 out.tie[px] = need_map && pal_hi && entry & 0x8000 == 0;
+                let (tile, len) = if need_map { (tile_no << (6 - region), 64 >> region) } else { (byte_addr, 1) };
+                let entry = need_map.then_some((entry_at * 2) & 0x1_FFFF);
+                seen(px, Dot { layer: 4, sprite: 0, entry, tile: tile & 0x1_FFFF, len, index: out.index[px] });
             }
         }
         accx = accx.wrapping_add(line_a);
@@ -367,7 +416,7 @@ fn window(v: &Video, n: u32, active: bool, y: usize, width: usize, out: &mut Lay
 const SPRITE_MAX: usize = 128;
 const YSIZE: [u32; 16] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 16, 20, 22, 24, 26];
 
-fn sprites(v: &Video, y: usize, width: usize) -> Sprites {
+fn sprites(v: &Video, y: usize, width: usize, seen: &mut impl FnMut(usize, Dot)) -> Sprites {
     let mut s = Sprites {
         index: [0; MAX_W],
         priority: [0; MAX_W],
@@ -435,12 +484,8 @@ fn sprites(v: &Video, y: usize, width: usize) -> Sprites {
             let blk_d = d - d % mos_x as u32;
             let sxb = (blk_d * nw / width_s) as usize;
             let src_x = if flip_x { nw as usize - 1 - sxb } else { sxb };
-            let entry = if direct {
-                w[3]
-            } else {
-                let ent_addr = ((w[3] as usize & 0x7FFF) << 1) + ((use_y >> 3) << xslog) + (src_x >> 3);
-                v.vram_word(ent_addr)
-            };
+            let entry_at = if direct { e + 3 } else { ((w[3] as usize & 0x7FFF) << 1) + ((use_y >> 3) << xslog) + (src_x >> 3) };
+            let entry = v.vram_word(entry_at);
             if entry == 0 && (four_bpp || bank == 0) {
                 continue;
             }
@@ -459,6 +504,8 @@ fn sprites(v: &Video, y: usize, width: usize) -> Sprites {
                 continue;
             }
             let x = screen_x as usize;
+            let (tile, len) = if four_bpp { (tile_no << 5, 32) } else { (tile_no << 6, 64) };
+            seen(x, Dot { layer: 5, sprite: i, entry: Some((entry_at * 2) & 0x1_FFFF), tile: tile & 0x1_FFFF, len, index: idx });
             match mask_mode {
                 2 | 3 => {
                     // Mode 3 moves the covered sprite ahead without recolouring it.
@@ -585,7 +632,7 @@ mod tests {
     fn sprite_position_wraps_at_512() {
         // 0x17F is 383, not negative: the sprite starts at 383 and 129 of its pixels land past
         // 511, which come back in at the left of the screen (Magical Pool's shot-power cue).
-        let s = sprites(&wide_sprite(0x17F), 0, 320);
+        let s = sprites(&wide_sprite(0x17F), 0, 320, &mut |_, _| {});
         assert!(s.index[..127].iter().all(|&i| i != 0), "the end of the sprite shows at the left");
         assert_eq!(s.index[127], 0);
         assert!(s.index[127..].iter().all(|&i| i == 0));
@@ -594,7 +641,7 @@ mod tests {
     #[test]
     fn sprite_negative_position_still_clips() {
         // 0x1C0 is -64: its first 64 pixels are off the left edge, the rest is drawn from 0.
-        let s = sprites(&wide_sprite(0x1C0), 0, 320);
+        let s = sprites(&wide_sprite(0x1C0), 0, 320, &mut |_, _| {});
         assert!(s.index[..192].iter().all(|&i| i != 0));
         assert!(s.index[192..].iter().all(|&i| i == 0));
     }

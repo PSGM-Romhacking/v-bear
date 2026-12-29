@@ -6,7 +6,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.5.3"
+version = "0.6.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 authors = ["Péricles S."]
@@ -28,6 +28,8 @@ zip        = { version = "9.0", default-features = false, features = ["deflate",
 sevenz-rust = "0.6"
 serde      = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+# Lua 5.4 for scripts (MIT), its C source built in: nothing to install
+mlua       = { version = "0.12", default-features = false, features = ["lua54", "vendored"] }
 libc       = "0.2"
 libloading = "0.8"
 gilrs      = { version = "0.11", default-features = false, features = ["xinput"] }

@@ -43,7 +43,8 @@ The crates' licences are listed in the README.
 | Metadata | `SystemInfo`: name, extensions, libretro-thumbnails name, cover shape, buttons, FPS, resolution, identification by hash |
 | Frame rate | `Core::fps()` (default: the one in `SystemInfo`) |
 | Options | `Core::options()` / `set_option()`, like libretro *core options* |
-| Debugging | `debug_views()`: images (with optional grid) and tables in groups |
+| Debugging | `debug_views()`: images (with optional grid) and tables in groups; `debug_item()`: what is at a dot, tile or color and who wrote it, recorded while `set_debugging(true)` |
+| Scripts | `machine()`: the memories, the registers and the disassembler; `run_frame_watched()`: a frame that tells the accesses to the watched addresses |
 
 What the Super A'Can does with each row:
 
@@ -74,6 +75,8 @@ What the Super A'Can does with each row:
 | `input.rs` | the pad's 16-bit shift register |
 | `state.rs` | the save-state file format |
 | `debug.rs` | debug switches read once from `V_BEAR_DEBUG` (`snd`, `t65`, `dma`, `irq`...), for the windowless test mode |
+| `views.rs`, `trace.rs` | what the debugger shows (tiles, palette, video registers) and its record of who wrote each word |
+| `watch.rs`, `disasm.rs` | what scripts use: the watched addresses and the memories, and the 68000 disassembler |
 | `games.rs` | game database (identification by CRC32) and the games' texts |
 
 ## The frontend
@@ -85,6 +88,10 @@ bits are what the app passes in: `brand::set(Brand { name, id, version, icon_png
 repo_url, bezels, free_games, thumbnails_url })` and the app's own language texts
 (`i18n::add_catalog`).
 
+`debugger.rs` and `code.rs` are the debugger's window, and `lua.rs` runs the scripts ([Lua scripts](lua.md)): each one
+is a coroutine with its own Lua state, without access to programs, to the network or to files outside its folder. The
+core knows nothing of Lua. The [tools without a window](tools.md) are in `crates/v-bear/src/tools.rs`.
+
 ## Tests
 
 `cargo test --workspace` runs everything that needs no game:
@@ -94,7 +101,10 @@ repo_url, bezels, free_games, thumbnails_url })` and the app's own language text
   significant bit first, the mailbox and the latches, and a looping sampler voice;
 - `state.rs`: the save-state file round-trips and rejects another game, another format version and junk;
 - `crates/v-bear/src/main.rs`: the games' texts are valid (checked by the frontend);
-- `crates/v-bear-libretro`: the libretro C API matches the core and the states round-trip.
+- `crates/v-bear-libretro`: the libretro C API matches the core and the states round-trip;
+- `crates/v-bear-core/tests/`: the RAM keeps its address and damaged states are refused (`states.rs`), and the debugger
+  tells who wrote a word, by CPU and by DMA (`who_wrote.rs`), with small programs made in the test;
+- `crates/v-bear/tests/`: the Lua functions and the tools on the command line.
 
 `crates/v-bear-core/tests/contract.rs` runs a real game through the `emu-api` contract (900 frames:
 a picture most of the time, the right amount of sound, and a save state that makes the next 120 frames

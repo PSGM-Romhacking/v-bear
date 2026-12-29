@@ -2,6 +2,41 @@
 
 All notable changes to V-Bear.
 
+## [0.6.0] - Unreleased
+
+- **Debugger: the video chip (asked for in issue #1).** New tabs next to the RAM: the whole VRAM as 8×8 tiles in 4, 8
+  and 2 bits per pixel, the palette, and the video registers (screen, sprites, the four layers and the ROZ plane).
+  Tiles in 4 and 2 bits come in shades of gray, since the VRAM does not say which palette row each one uses.
+- **Debugger: who wrote this?** The new Screen tab shows the picture: click a dot to see the layers and sprites there,
+  with the tile, the map entry and, for each, the instruction and the routine that wrote it, by CPU or DMA, and where
+  in the ROM or the RAM the data was read from. Clicking a tile or a color tells the same. The new Routines tab lists
+  the routines that write to the video, the sound and the battery RAM, how much and to what. It records only while the
+  debugger is open, and does not change how the game runs. Meant for translating and studying games.
+- **Lua scripts (Tools › Lua scripts…):** read and change every memory (the ROM too, to try a translated text), hear
+  when the game reads, writes or runs an address, draw over the picture, press buttons and save files, with the
+  function names of BizHawk ([docs/lua.md](docs/lua.md), with three examples). In the app, not in the libretro core.
+- **Disassembler:** the debugger has a **Code** tab with the 68000's program, and the addresses in the other tabs open it
+  with a click; in scripts, `emu.disassemble`.
+- **Tools on the command line:** scripts, disassembler, memories, the debugger's tabs and "who wrote this" with no
+  window ([docs/tools.md](docs/tools.md)).
+- **New dependency:** `mlua` (MIT), with Lua 5.4 (MIT) built in: nothing to install.
+- **Core contract (`emu-api`):** four optional methods, `set_debugging`, `debug_item`, `machine` and
+  `run_frame_watched`.
+- **FreeBSD:** tried for the first time, in a virtual machine (14.5): the tests pass, and two games give the same picture,
+  RAM and sound as on Linux. Sound needs the package `alsa-plugins`, now in the README. The release is now built on 14.5 instead of 14.3.
+- **Debugger:** images larger than the window scroll, and cards that do not fit in a row go to the next one.
+- **A damaged `.7z` closed RetroArch**, and stopped the app from identifying the games after it in the library: the
+  decoder panics on some damaged files. They are now refused with a message (in the app), and a damaged archive in the
+  BIOS folder is skipped.
+- **libretro: the system RAM stays at the same address** after a reset, a loaded state or rewind. RetroArch's cheats
+  keep the address they were given, and wrote to memory already freed.
+- **DMA started by another DMA:** a host transfer that writes a DMA control register no longer starts a second one, as
+  in the MiSTer core (`um6619_dma.sv`). One aimed at its own control register ran until the program crashed.
+- **An unreadable battery save is no longer taken for a missing one:** the game started blank, and its next write
+  replaced the save. Now the game is not started and the error is shown.
+- **Damaged save states** with memories of the wrong size are refused, instead of closing the game on the next frame.
+  The format is the same: existing states still load.
+
 ## [0.5.3] - 2026-12-12
 
 - **The window did not open, and memory went past 1.5 GB, when started from Downloads (Windows, issue #1).** With no

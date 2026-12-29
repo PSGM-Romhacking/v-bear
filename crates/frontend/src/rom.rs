@@ -3,12 +3,18 @@
 
 use std::io::Read;
 
+use crate::crashlog::contain;
 use crate::i18n::trf;
 use std::path::{Path, PathBuf};
 
 /// The game's ROM. With `multi` (`SystemInfo::multi_file_roms`) a .zip holding several
-/// files is one game on several chips: they are joined, largest first.
+/// files is one game on several chips: they are joined, largest first. A damaged archive is
+/// an error, even where the decoder panics.
 pub fn read(path: &Path, multi: bool) -> Result<Vec<u8>, String> {
+    contain(|| read_file(path, multi)).unwrap_or_else(|| Err(trf("{file}: damaged file", &[("file", &path.display())])))
+}
+
+fn read_file(path: &Path, multi: bool) -> Result<Vec<u8>, String> {
     let ext = |x: &str| path.extension().is_some_and(|e| e.eq_ignore_ascii_case(x));
     if ext("7z") {
         return read_7z(path, multi);
@@ -44,6 +50,10 @@ pub const MAX_IDENTIFY: u64 = 64 << 20;
 /// Size of the game `read` would return, from the file system or the archive's directory,
 /// without unpacking anything. `None` when the file can't be opened or the archive is invalid.
 pub fn size(path: &Path, multi: bool) -> Option<u64> {
+    contain(|| size_of_file(path, multi)).flatten()
+}
+
+fn size_of_file(path: &Path, multi: bool) -> Option<u64> {
     let ext = |x: &str| path.extension().is_some_and(|e| e.eq_ignore_ascii_case(x));
     let total = |sizes: &mut dyn Iterator<Item = u64>| if multi { sizes.sum() } else { sizes.max().unwrap_or(0) };
     if ext("7z") {
@@ -91,26 +101,8 @@ pub fn find_bios(list: &[emu_api::BiosFile], dirs: &[(PathBuf, u64)]) -> Vec<Opt
                     }
                 }
             } else if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("7z")) {
-                // the CRC32 of each file is in the archive's directory: nothing is unpacked unless
-                // one of them is a system file that is still missing
-                let Ok(mut r) = sevenz_rust::SevenZReader::open(&p, sevenz_rust::Password::empty()) else { continue };
-                let wanted = |found: &[Option<Vec<u8>>], crc: u64| list.iter().zip(found).any(|(b, s)| s.is_none() && u64::from(b.crc32) == crc);
-                if !r.archive().files.iter().any(|f| f.has_stream() && !f.is_directory() && f.has_crc && wanted(&found, f.crc)) {
-                    continue;
-                }
-                let biggest = list.iter().map(|b| b.size as u64).max().unwrap_or(0);
-                let _ = r.for_each_entries(|e, reader| {
-                    if e.has_stream() && !e.is_directory() && e.size() <= biggest {
-                        let mut v = Vec::new();
-                        reader.read_to_end(&mut v)?;
-                        if let Some(k) = slot(emu_api::crc32(&v), &found) {
-                            found[k] = Some(v);
-                        }
-                    } else {
-                        std::io::copy(reader, &mut std::io::sink())?; // skip ahead in the solid block
-                    }
-                    Ok(true)
-                });
+                // a damaged archive is skipped; `found` only ever receives whole files
+                let _ = contain(|| find_bios_7z(list, &p, &mut found));
             } else if let Ok(v) = std::fs::read(&p)
                 && let Some(k) = slot(emu_api::crc32(&v), &found)
             {
@@ -119,6 +111,31 @@ pub fn find_bios(list: &[emu_api::BiosFile], dirs: &[(PathBuf, u64)]) -> Vec<Opt
         }
     }
     found
+}
+
+/// The system files of `list` still missing from `found` that are inside a .7z.
+fn find_bios_7z(list: &[emu_api::BiosFile], p: &Path, found: &mut [Option<Vec<u8>>]) {
+    // the CRC32 of each file is in the archive's directory: nothing is unpacked unless
+    // one of them is a system file that is still missing
+    let Ok(mut r) = sevenz_rust::SevenZReader::open(p, sevenz_rust::Password::empty()) else { return };
+    let wanted = |found: &[Option<Vec<u8>>], crc: u64| list.iter().zip(found).position(|(b, s)| s.is_none() && u64::from(b.crc32) == crc);
+    if !r.archive().files.iter().any(|f| f.has_stream() && !f.is_directory() && f.has_crc && wanted(found, f.crc).is_some()) {
+        return;
+    }
+    let biggest = list.iter().map(|b| b.size as u64).max().unwrap_or(0);
+    // an unreadable archive is the same as one without the file: the caller reports what is missing
+    let _ = r.for_each_entries(|e, reader| {
+        if e.has_stream() && !e.is_directory() && e.size() <= biggest {
+            let mut v = Vec::new();
+            reader.read_to_end(&mut v)?;
+            if let Some(k) = wanted(found, emu_api::crc32(&v).into()) {
+                found[k] = Some(v);
+            }
+        } else {
+            std::io::copy(reader, &mut std::io::sink())?; // skip ahead in the solid block
+        }
+        Ok(true)
+    });
 }
 
 /// Largest file inside the .7z; with `multi`, all the files (the chips of one game), joined largest
@@ -205,5 +222,30 @@ mod tests {
         let _ = std::fs::remove_file(&dest);
         assert_eq!(on_disk, joined);
         assert_eq!(written, joined);
+    }
+
+    /// The .7z decoder panics on some damaged files. Every byte of a small archive is changed in
+    /// turn; each must be read or refused.
+    #[test]
+    fn damaged_7z_is_an_error_without_a_panic() {
+        let dir = std::env::temp_dir().join(format!("emu-damaged-7z-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let data: Vec<u8> = (0..3000u32).map(|i| ((i * i) >> 5) as u8).collect();
+        std::fs::write(dir.join("game.bin"), &data).unwrap();
+        let file = dir.join("game.7z");
+        sevenz_rust::compress_to_path(dir.join("game.bin"), &file).unwrap();
+        let good = std::fs::read(&file).unwrap();
+        assert_eq!(super::read(&file, true).unwrap(), data);
+        let list = [emu_api::BiosFile { name: "x.bin", crc32: emu_api::crc32(&data), size: 3000, required: true }];
+        for i in 0..good.len() {
+            let mut bad = good.clone();
+            bad[i] ^= 0xFF;
+            std::fs::write(&file, &bad).unwrap();
+            let _ = super::size(&file, true);
+            let _ = super::read(&file, true);
+            let found = super::find_bios(&list, &[(dir.clone(), 1 << 20)]);
+            assert_eq!(found[0].as_deref(), Some(&data[..]), "the loose file next to it is still found");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

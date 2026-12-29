@@ -173,5 +173,14 @@ limits in [accuracy.md](accuracy.md).
 - **The MiSTer core is not the console.** It was made by reverse engineering (real hardware videos, disassemblies),
   without testing on a console, and the repository has a single commit. "Identical to the MiSTer" is the agreement of two
   reconstructions, not a proof.
-- **RAM:** identical in Rebel Star, with at most 13 differing bytes in 6 more games; Magical Pool,
+- **RAM:** identical in Rebel Star, with at most 13 differing bytes in 5 more games; Monopoly, Magical Pool,
   Speedy Dragon and Super Dragon Force have differences not yet investigated.
+
+## 2026-12-29 — 0.6.0 against 0.5.3, and FreeBSD
+
+- **No change in the games:** in the 12 games, 3,600 frames with a button script (Start, A, Down and Right), 0.6.0 gives
+  the same picture (compared every 10 frames), the same work RAM at the end and the same sound as 0.5.3. Against the
+  simulated MiSTer core, both give the same numbers ([accuracy.md](accuracy.md)).
+- **FreeBSD 14.5, in a virtual machine:** `cargo test --workspace` passes; Super Dragon Force and Sango Fighter give the same
+  picture, RAM and sound as on Linux after 1,800 frames; the window opens and runs a game. The sound device opens only
+  with the package `alsa-plugins`; with no sound card there, nothing was heard. Not tried on a real computer.

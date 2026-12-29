@@ -9,7 +9,7 @@ completa:
 - biblioteca com capas;
 - save states e rewind;
 - gravação de GIF e MP4;
-- depurador e cheats.
+- cheats, depurador, desmontador e scripts Lua.
 
 Também é distribuído como **núcleo libretro**, para o RetroArch.
 
@@ -22,10 +22,10 @@ Claude Opus 5.5 e Claude Sonnet 5.5), com direção, testes e revisão do autor.
 
 | | |
 |---|---|
-| Precisão | imagem **idêntica, pixel a pixel**, à do núcleo do MiSTer simulado em 10 dos 12 jogos no quadro 300, sem nenhum botão pressionado; RAM idêntica em 1 e com diferença de até 13 bytes em outros 6. O núcleo do MiSTer é, ele próprio, uma reconstrução, e o V-Bear **não** foi comparado com um console real ([precisão](docs/accuracy.md)) |
+| Precisão | imagem **idêntica, pixel a pixel**, à do núcleo do MiSTer simulado em 10 dos 12 jogos no quadro 300, sem nenhum botão pressionado; RAM idêntica em 1 e com diferença de até 13 bytes em outros 5. O núcleo do MiSTer é, ele próprio, uma reconstrução, e o V-Bear **não** foi comparado com um console real ([precisão](docs/accuracy.pt-BR.md)) |
 | Compatibilidade | os 12 jogos lançados iniciam e jogam; salvar e carregar verificados à mão em 2 dos 6 jogos com bateria ([lista](docs/compatibility.pt-BR.md)) |
 | Velocidade | ~390 quadros/s em um Ryzen 7 8700G (~6,5× o tempo real), medido sem janela (3.600 quadros de Boom Zoo em 9,3 s) |
-| Plataformas | Linux (Wayland e X11, AppImage) e Windows; FreeBSD (compilado pela pipeline de release, não testado); RetroArch em qualquer sistema que rode o núcleo |
+| Plataformas | Linux (Wayland e X11, AppImage) e Windows; FreeBSD (testado só em máquina virtual, 14.5); RetroArch em qualquer sistema que rode o núcleo |
 | Licença | GPL-3.0 ou posterior ([`LICENSE`](LICENSE)) |
 
 **A BIOS é obrigatória e não está incluída:** quatro arquivos do console, reconhecidos por CRC32 com qualquer nome
@@ -37,13 +37,14 @@ Os binários estão nas [releases](https://github.com/PSGM-Romhacking/v-bear/rel
 
 | Arquivo | Sistema |
 |---|---|
-| `v-bear-0.5.3-linux-x86_64.AppImage` | Linux x86-64 |
-| `v-bear-0.5.3-windows-x86_64.exe` | Windows 10 e 11, 64 bits |
-| `v-bear-0.5.3-freebsd-x86_64.tar.gz` | FreeBSD 14, x86-64 |
-| `v_bear_libretro-0.5.3-linux-x86_64.zip`, `-windows-x86_64.zip`, `-freebsd-x86_64.zip` | o núcleo libretro e seu `.info` |
+| `v-bear-0.6.0-linux-x86_64.AppImage` | Linux x86-64 |
+| `v-bear-0.6.0-windows-x86_64.exe` | Windows 10 e 11, 64 bits |
+| `v-bear-0.6.0-freebsd-x86_64.tar.gz` | FreeBSD 14, x86-64 |
+| `v_bear_libretro-0.6.0-linux-x86_64.zip`, `-windows-x86_64.zip`, `-freebsd-x86_64.zip` | o núcleo libretro e seu `.info` |
 | `SHA256SUMS` | somas de verificação de todos os arquivos ([todas as versões](docs/checksums.pt-BR.md)) |
 
-No Linux: dê `chmod +x` no AppImage e execute. As notas de cada versão vêm do [`CHANGELOG.md`](CHANGELOG.md).
+No Linux: dê `chmod +x` no AppImage e execute. No FreeBSD: `pkg install alsa-lib alsa-plugins libxkbcommon wayland gtk3`
+(sem o `alsa-plugins` não há som). As notas de cada versão vêm do [`CHANGELOG.md`](CHANGELOG.md).
 Não há versão para macOS.
 
 ## Controles padrão
@@ -92,6 +93,7 @@ Veja [Manual › Relatando um problema](docs/manual.pt-BR.md#relatando-um-proble
 | Documento | Conteúdo |
 |---|---|
 | [Manual](docs/manual.pt-BR.md) | todos os recursos; a BIOS, saves de bateria, modo portátil, pastas, capas próprias, linha de comando |
+| [Scripts Lua](docs/lua.pt-BR.md) · [Ferramentas na linha de comando](docs/tools.pt-BR.md) | estudar e traduzir jogos: avisos de memória, desmontador, quem gravou cada byte |
 | [Compatibilidade](docs/compatibility.pt-BR.md) | os jogos testados, como, e o histórico de cada rodada de testes |
 | [Hardware](docs/hardware.pt-BR.md) | o Funtech Super A'Can em detalhe e como cada emulador o reproduz |
 | [Precisão e validação](docs/accuracy.pt-BR.md) | como o emulador é comparado com o núcleo do MiSTer e o MAME; o que falta |
@@ -111,6 +113,7 @@ Veja [Manual › Relatando um problema](docs/manual.pt-BR.md#relatando-um-proble
 | V-Bear | GPL-3.0 ou posterior ([`LICENSE`](LICENSE)) |
 | Subconjunto da Noto Sans CJK JP | SIL Open Font License 1.1 |
 | crates `m68k` (68000) e `mos6502` (65C02) | MIT e BSD-3-Clause |
+| [`mlua`](https://github.com/mlua-rs/mlua) e Lua 5.4 (scripts) | MIT |
 | Comportamento do hardware | segue o [núcleo do MiSTer](https://github.com/MiSTer-devel/SuperACan_MiSTer) (GPL-2.0 ou posterior) e o driver `supracan` do MAME (BSD-3-Clause); veja [Referências](docs/references.pt-BR.md) |
 | Base de jogos | títulos, anos e publicadoras da lista de software do MAME (CC0); descrições escritas para o V-Bear |
 

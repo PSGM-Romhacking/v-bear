@@ -95,22 +95,22 @@ V-Bear em quadros, e não é confiável numa imagem parada):
 
 | Jogo | LAG | Pixels diferentes | Bytes de RAM diferentes |
 |---|---|---|---|
-| Boom Zoo | 5 | **0** | 1 |
-| Formosa Duel | 9 | **0** | 9 |
+| Boom Zoo | 5 | **0** | 3 |
+| Formosa Duel | 9 | **0** | 8 |
 | Gambling Lord | 2 | 5.629 | 124 |
 | Journey to the Laugh | 9 | **0** | 2 |
-| Magical Pool | 3 | **0** | 451 |
-| Monopoly: Adventure in Africa | 2 | **0** | 1 |
+| Magical Pool | 3 | **0** | 455 |
+| Monopoly: Adventure in Africa | 2 | **0** | 47 |
 | Rebel Star | 0 | **0** | **0** |
-| Sango Fighter | −2 | 10.643 | 52 |
+| Sango Fighter | 0 | 10.643 | 25 |
 | Speedy Dragon | 6 | **0** | 37 |
 | Super Dragon Force | 16 | **0** | 868 |
 | Super Taiwanese Baseball League | 2 | **0** | 13 |
-| The Son of Evil | −4 | **0** | 6 |
+| The Son of Evil | −8 | **0** | 6 |
 
 - **Imagem idêntica, pixel a pixel e cor a cor, em 10 de 12 jogos.**
-- **RAM:** idêntica no Rebel Star; no máximo 13 bytes diferentes de 65.536 em mais 6 (Boom Zoo, Formosa
-  Duel, Journey, Monopoly, Baseball, The Son of Evil).
+- **RAM:** idêntica no Rebel Star; no máximo 13 bytes diferentes de 65.536 em mais 5 (Boom Zoo, Formosa
+  Duel, Journey, Baseball, The Son of Evil). Medido de novo em 29/12/2026: a 0.5.3 e a 0.6.0 dão os mesmos números.
 - **Também comparado, fora desta tabela:** a introdução da BIOS (o logo "A'can"), quadros 100 a 125 do Boom
   Zoo, é idêntica nos 26 quadros (0 pixels de 71.680 a 5 bits por canal de cor; conferido a 8 bits por
   canal só no quadro 120), com um deslocamento constante de 1 quadro.
@@ -143,11 +143,11 @@ independentes contra o V-Bear.
 - **Gambling Lord (imagem).** Idêntica em 8 dos 26 quadros de 290 a 315 (292, 294, 298, 302, 306, 309, 310 e
   314) e de 1.900 a 5.600 pixels nos outros, com o mesmo tipo de diferença (1 ou 2 níveis de um canal de cor).
   Não analisada canal por canal.
-- **Magical Pool, Speedy Dragon e Super Dragon Force (RAM).** 451, 37 e 868 bytes diferem com a imagem
+- **Magical Pool, Speedy Dragon e Super Dragon Force (RAM).** 455, 37 e 868 bytes diferem com a imagem
   idêntica. Não investigado. O Super Dragon Force vem em dois arquivos de ROM (duas mask ROMs); uma rodada
   anterior da comparação usou só um deles (um erro do `compare.py`, corrigido), e o número dela foi
   descartado. Os 868 são com os 3 MB inteiros e janela de ±40 quadros (o melhor alinhamento, 16, está dentro).
-- **Alguns bytes na RAM dos outros jogos** (1 a 13): no Boom Zoo no quadro 120, 9 bytes: 2 contadores com um
+- **Alguns bytes na RAM dos outros jogos** (2 a 13; 47 no Monopoly): no Boom Zoo no quadro 120, 9 bytes: 2 contadores com um
   passo de diferença e 7 bytes no topo da pilha do 68000. Provavelmente porque os dois lados param em pontos
   ligeiramente diferentes do quadro (não provado; a RAM foi comparada só em um ponto do quadro).
 - **Quadros posteriores, menus e partidas.** Nada além do quadro 300 e sem botão pressionado foi comparado,
@@ -186,7 +186,7 @@ dos dois é o console.
 |---|---|---|
 | Imagem (tiles, sprites, fundos, prioridades, paleta) | 0 pixels diferentes contra o core MiSTer simulado em 10 de 12 jogos no quadro 300; intro da BIOS idêntica em 26 quadros | forte, nos primeiros 300 quadros |
 | Janelas e tabelas por linha | círculo do Magical Pool: 0 pixels nos quadros 290, 300 e 305, decidido com a simulação e com o MAME | forte para a janela 0; as outras janelas não foram isoladas |
-| 68000 e 65C02 (crates `m68k` e `mos6502`) | indireta: os jogos rodam e a RAM é idêntica no Rebel Star e difere em até 13 bytes em mais 6 | fraca: nenhuma suíte de testes de instruções foi rodada |
+| 68000 e 65C02 (crates `m68k` e `mos6502`) | indireta: os jogos rodam e a RAM é idêntica no Rebel Star e difere em até 13 bytes em mais 5 | fraca: nenhuma suíte de testes de instruções foi rodada |
 | Interrupções e temporização | mesma RAM e imagem da simulação; o fade do Sango Fighter e do Gambling Lord **não** é idêntico | parcial |
 | Som | nenhuma contra referência: a simulação não tem saída de áudio | nenhuma |
 | Controles | cenas jogadas contra o MAME 0.289, listadas em [Compatibilidade](compatibility.pt-BR.md) | parcial |

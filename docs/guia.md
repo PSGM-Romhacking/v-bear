@@ -83,6 +83,11 @@ pub trait Core {
     fn system_ram_mut(&mut self) -> &mut [u8];
     // opcionais, com padrão vazio:
     fn debug_views(&self) -> Vec<DebugView>;
+    fn set_debugging(&mut self, on: bool);          // o depurador está aberto: registrar só enquanto isso
+    // `Machine::disassemble` e `program_counter` (opcionais) ligam a aba Code do depurador
+    fn machine(&mut self) -> Option<Box<dyn Machine + '_>>;  // memórias e registradores para os scripts Lua
+    fn run_frame_watched(&mut self, pads: &[u16], on_event: …);  // run_frame avisando dos endereços vigiados
+    fn debug_item(&self, view: &str, item: usize) -> Vec<DebugGroup>;  // detalhes do item clicado numa imagem
     fn sound_channels(&self) -> &'static [&'static str];
     fn set_channel_muted(&mut self, channel: usize, muted: bool);
     fn options(&self) -> &'static [CoreOption];

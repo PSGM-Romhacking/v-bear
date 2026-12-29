@@ -225,3 +225,17 @@ commercial games; the MiSTer repository [6] ships no test ROM.
   (the growing circle on window 0) with `tools/mame/drive.lua`.
 - `sevenz-rust` 0.6 (Apache-2.0, https://crates.io/crates/sevenz-rust/0.6.1), already in the workspace: reads
   the `.7z` files (games with several chips, BIOS inside a `.7z`).
+
+## 2026-12-28 — Lua scripts
+
+- **BizHawk**, https://github.com/TASEmulators/BizHawk, commit `b477505` (2026-12-28 `master`): names and
+  arguments of the Lua functions (`*LuaLibrary.cs`) and the event flags (`IMemoryCallbackSystem.cs`). No code copied.
+- **mlua** 0.12.3 (MIT), https://docs.rs/mlua/0.12.3 — Lua 5.4 (MIT, https://www.lua.org/license.html) from its
+  `vendored` feature.
+- **GNU Binutils** 2.47 (Fedora `binutils-m68k-linux-gnu`), https://www.gnu.org/software/binutils/ — `objdump -m m68k:68000`,
+  against which the disassembler was compared for all 65,536 first words, with two sets of operands. No code copied.
+
+## 2026-12-29 — FreeBSD
+
+- **FreeBSD** 14.5-RELEASE, https://download.freebsd.org/releases/VM-IMAGES/14.5-RELEASE/amd64/Latest/ (accessed 2026-12-29; SHA-256
+  checked) — the official cloud image, for the tests in [Compatibility](compatibility.md).

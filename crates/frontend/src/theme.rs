@@ -190,6 +190,7 @@ pub fn install_fonts(ctx: &egui::Context) {
     }
     for (name, data) in jp {
         defs.font_data.insert(name.clone(), data.into());
+        defs.families.entry(FontFamily::Monospace).or_default().push(name.clone());
         defs.families.entry(FontFamily::Proportional).or_default().push(name);
     }
     // bold falls back to the proportional family (includes the symbols) when the font is missing

@@ -27,7 +27,7 @@ impl App {
         }
         let focused = ctx.input(|i| i.focused);
         // with the debugger open the focus goes to its window: don't pause for that
-        self.focus_paused = self.loaded && self.pause_unfocused && !focused && !self.debugger.open && !self.cheats.open;
+        self.focus_paused = self.loaded && self.pause_unfocused && !focused && !self.debugger.open && !self.cheats.open && !self.lua.open;
         // FPS/speed: frames emulated per wall-clock second
         if now - self.fps_t0 >= 1.0 {
             self.fps_value = self.fps_frames as f64 / (now - self.fps_t0);
@@ -36,12 +36,11 @@ impl App {
         }
         if self.loaded && self.paused && std::mem::take(&mut self.step_frame) {
             // Debugger › Advance 1 frame: one frame, no input, no sound
-            self.cheats.apply(self.core.as_mut());
-            self.core.run_frame(&vec![0; self.sys.players]);
+            self.run_frame(&mut vec![0; self.sys.players]);
             self.core.take_audio(&mut Vec::new());
-            self.frame_no += 1;
             self.upload(ctx);
         }
+        self.lua_tick();
         if !self.loaded || self.paused || self.focus_paused || self.menu_open || self.dialog != Dialog::None || self.nav.quick.is_some() {
             self.next_frame = now;
             self.session_tick = now;
@@ -106,10 +105,8 @@ impl App {
                 }
                 self.history.push_back(self.core.save_state());
             }
-            self.cheats.apply(self.core.as_mut());
-            self.core.run_frame(&input);
+            self.run_frame(&mut input.clone());
             self.cheevos.frame(&*self.core);
-            self.frame_no += 1;
             self.fps_frames += 1;
             let mut samples = Vec::new();
             self.core.take_audio(&mut samples);
@@ -125,6 +122,9 @@ impl App {
             }
             self.next_frame += self.frame_seconds() / mult as f64;
             ran += 1;
+            if self.paused {
+                break; // by a script
+            }
         }
         if now > self.next_frame + 0.25 {
             self.next_frame = now; // too far behind: don't try to catch up
@@ -132,6 +132,19 @@ impl App {
         if ran > 0 {
             self.upload_blended(ctx, &skipped);
         }
+    }
+
+    /// One frame, with the cheats and the scripts.
+    fn run_frame(&mut self, input: &mut [u16]) {
+        self.cheats.apply(self.core.as_mut());
+        self.frame_no += 1;
+        if !self.lua.running() {
+            self.core.run_frame(input);
+            return;
+        }
+        let env = self.lua_env();
+        self.lua.frame(self.core.as_mut(), input, &env);
+        self.lua_wishes();
     }
 
     pub(super) fn upload(&mut self, ctx: &egui::Context) {

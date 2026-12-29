@@ -2,7 +2,7 @@
 #   - runs the tests;
 #   - Linux: the AppImage (+ .zsync, for AppImage updaters) and the libretro core (.so);
 #   - Windows: the .exe and the libretro core (.dll), cross-compiled with MinGW;
-#   - FreeBSD: the program and the libretro core (.so), built in a FreeBSD 14.3 VM
+#   - FreeBSD: the program and the libretro core (.so), built in a FreeBSD 14.5 VM
 #     (runs on 14.x and newer);
 #   - attaches everything, with SHA256SUMS, to the GitHub release, whose notes are the
 #     version's section of CHANGELOG.md ("## [0.5.0] …").
@@ -81,10 +81,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: FreeBSD build (14.3 VM)
+      - name: FreeBSD build (14.5 VM)
         uses: vmactions/freebsd-vm@v1
         with:
-          release: "14.3"
+          release: "14.5"
           usesh: true
           mem: 6144
           prepare: |

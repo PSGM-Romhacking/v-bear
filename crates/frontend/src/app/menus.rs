@@ -324,6 +324,9 @@ impl App {
                             if menu::item(ui, &l, &tr("Cheats…"), "", Mark::Check(self.cheats.open), true) {
                                 self.cheats.open = !self.cheats.open;
                             }
+                            if menu::item(ui, &l, &tr("Lua scripts…"), "", Mark::Check(self.lua.open), true) {
+                                self.lua.open = !self.lua.open;
+                            }
                             // only for a system with games on several ROM chips (their files come in parts)
                             if self.sys.multi_file_roms {
                                 menu::separator(ui, &l);

@@ -68,8 +68,7 @@ software list and the number of players from the LaunchBox Games DB ([References
 ### Sound
 
 The default volume is 30% (M mutes; `=` and `-` change it). The console's sound chip outputs at
-44,744 Hz, and the emulator resamples it to the sound card's rate. There is no per-channel mute: the
-core adds no debugger views of its own.
+44,744 Hz, and the emulator resamples it to the sound card's rate. There is no per-channel mute.
 
 ### Recording
 
@@ -86,9 +85,30 @@ the middle of a recording finishes the file before exiting.
 ### Tools
 
 - **Debugger** (separate window): live RAM as a hex editor, with the bytes that changed in
-  the last frame highlighted and an inspector with editing; the core adds no
-  views of its own (`Core::debug_views()` is empty).
+  the last frame highlighted and an inspector with editing. The core adds:
+  - **Screen:** the picture. Click a dot to see everything drawn there, what is on top first: the layer or the sprite
+    (with its number), the tile, the map entry and who wrote each one;
+  - **Tiles 4bpp / 8bpp / 2bpp:** the whole VRAM as 8×8 tiles; the number of the one under the mouse is shown
+    below. 4bpp and 2bpp are in shades of gray (the VRAM does not say which palette row a tile uses); 8bpp is in
+    color. Maps and tables look like noise here, and so do tiles of another depth;
+  - **Palette:** the 256 colors, 16 per row;
+  - **Video:** the registers of the screen, the sprites, the four layers and the ROZ plane, as they are at the end
+    of the frame (a game may change them in the middle of it);
+  - **Routines:** the routines that wrote to the VRAM, the sprite table, the palette, the video registers, the sound
+    or the battery RAM (up to 60), how many words, how many times each was called and from where (`IRQ`: an interrupt);
+  - **Code:** the 68000's program disassembled. It follows the program (`>` marks the next instruction) or stays at the
+    address you type; a click on a jump goes to where it leads, and a click on the address of an instruction in the
+    other tabs opens it here.
+
+  A click on a tile or a color also tells who wrote it: **Written by** (address of the instruction), **Routine**,
+  **Read from** (where the data was), **RAM written by** (when it came from a buffer in RAM: who filled it, often the
+  routine that decompresses or draws the text) and **Last ROM read**. After a DMA the source is exact; after a CPU
+  write it is the last address the program read before it, right in a copy loop and only a hint in other code. The
+  record starts when the debugger opens: for what was drawn before, leave the debugger open and enter the screen
+  again.
   Run state: running / paused, pause, advance 1 frame.
+- **Lua scripts** ([Lua scripts](lua.md)): scripts that read the memories, hear about accesses to them and draw over
+  the picture, with the function names of BizHawk.
 - **Cheats**, in two tabs:
   - **Codes:** the game's codes (editable value, live current value, **Write now**,
     **Remove** and **Hold**, which locks the value every frame) and the **new code** form;
@@ -130,7 +150,7 @@ To play from the couch, on a TV or a handheld, with no keyboard or mouse:
 
 ### Interface
 
-- Desktop-style menu bar (File, Emulation, Audio, Video, Recording, Tools, Help).
+- Desktop-style menu bar (File, Emulation, BIOS, Audio, Video, Recording, Tools, Help).
 - **Languages:** English (default), Portuguese and Spanish, switched live; more languages
   need only a JSON file ([`docs/translating.md`](translating.md)).
 - Preferences, ROM folder, recent games, keys and controllers are saved.
@@ -154,6 +174,7 @@ embedded. When run, it creates:
 | `~/.config/v-bear/cheats/` | cheats (`.cht`) |
 | `~/.config/v-bear/covers/` | your own box art (optional) |
 | `~/.config/v-bear/languages/` | your own translations (optional) |
+| `~/.config/v-bear/lua/` | your Lua scripts, and what they write in `output/` (optional) |
 | `~/.config/v-bear/cache/covers/` | downloaded box art (can be deleted at will) |
 | `~/.config/v-bear/usage.json` | play time and play history |
 | `~/.config/v-bear/crashes/` | error reports, only if the program ever closed because of an error |
@@ -217,8 +238,8 @@ include your user name.
 
 ### Folders, your own box art and new languages
 
-**Emulation › Folders…** lists every folder (ROMs, save states, cheats, own box art,
-languages, screenshots, recordings), each with **Open**, **Change…** and **Default**.
+**Emulation › Folders…** lists every folder (ROMs, save states, cheats, battery saves, BIOS, own
+box art, languages, Lua scripts, screenshots, recordings), each with **Open**, **Change…** and **Default**.
 
 **Own box art.** Put PNGs in the box art folder with the libretro-thumbnails layout:
 `Named_Boxarts/` (cover), `Named_Titles/` (title screen) and `Named_Snaps/` (gameplay). The
@@ -243,5 +264,6 @@ v-bear --join game.7z out.can    # joins a game's parts into one file (no window
 The other options are `-s`/`--scale N` (window scale, 1 to 6) and `-h`/`--help`. For testing there is also
 a mode with no window: `v-bear game.zip --frames 3600 [--bios PATH]` runs that many frames and prints a
 summary (BIOS taken from `bios/` or `supracan.zip` next to the game, in the current folder or next to
-the program). The test variables (`V_BEAR_SHOT`, `V_BEAR_INPUT`, `V_BEAR_RAM`...) are in
+the program). The debugger, the disassembler and the Lua scripts also work with no window: see
+[Tools on the command line](tools.md). The test variables (`V_BEAR_SHOT`, `V_BEAR_INPUT`, `V_BEAR_RAM`...) are in
 [Compatibility](compatibility.md#how-to-test).

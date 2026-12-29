@@ -225,3 +225,18 @@ comerciales; el repositorio de MiSTer [6] no trae ninguna ROM de prueba.
   300 (el círculo creciente de la ventana 0) con `tools/mame/drive.lua`.
 - `sevenz-rust` 0.6 (Apache-2.0, https://crates.io/crates/sevenz-rust/0.6.1), ya en el workspace: lee los archivos
   `.7z` (juegos con varios chips, BIOS dentro de un `.7z`).
+
+## 2026-12-28 — scripts Lua
+
+- **BizHawk**, https://github.com/TASEmulators/BizHawk, commit `b477505` (`master` del 2026-12-28): nombres y
+  argumentos de las funciones Lua (`*LuaLibrary.cs`) y flags de los eventos (`IMemoryCallbackSystem.cs`). Ningún código copiado.
+- **mlua** 0.12.3 (MIT), https://docs.rs/mlua/0.12.3 — Lua 5.4 (MIT, https://www.lua.org/license.html) por
+  la opción `vendored`.
+- **GNU Binutils** 2.47 (paquete `binutils-m68k-linux-gnu` de Fedora), https://www.gnu.org/software/binutils/ — `objdump -m
+  m68k:68000`, con el que se comparó el desensamblador en las 65.536 primeras palabras, con dos conjuntos de operandos.
+  Ningún código copiado.
+
+## 2026-12-29 — FreeBSD
+
+- **FreeBSD** 14.5-RELEASE, https://download.freebsd.org/releases/VM-IMAGES/14.5-RELEASE/amd64/Latest/ (acceso el 29/12/2026; SHA-256
+  comprobado) — la imagen oficial de nube, para las pruebas de [Compatibilidad](compatibility.es.md).

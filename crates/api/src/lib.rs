@@ -226,6 +226,8 @@ pub enum DebugValue {
     Flag(bool),
     /// A color swatch (0xRRGGBB) and a text beside it.
     Color(u32, String),
+    /// The address of an instruction: a click shows it in the disassembler.
+    Code(u32),
 }
 
 /// A core setting, like a libretro "core option": the frontend shows the values and
@@ -235,6 +237,76 @@ pub struct CoreOption {
     pub label: &'static str,
     /// (value, label) pairs.
     pub values: &'static [(&'static str, &'static str)],
+}
+
+/// A memory scripts can reach by name.
+pub struct MemoryDomain {
+    pub name: &'static str,
+    /// In bytes.
+    pub size: usize,
+    pub writable: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Access {
+    Read,
+    Write,
+    Execute,
+}
+
+/// CPU addresses a script wants to hear about, both ends included.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Watch {
+    pub access: Access,
+    pub first: u32,
+    pub last: u32,
+}
+
+/// An access to a watched address.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct WatchEvent {
+    pub access: Access,
+    /// First byte of the access, which may be before the watched one in a word or longword.
+    pub address: u32,
+    pub value: u32,
+    /// 1, 2 or 4.
+    pub bytes: u8,
+    /// By a DMA, not by the CPU.
+    pub dma: bool,
+    /// The instruction responsible.
+    pub pc: u32,
+}
+
+/// A disassembled instruction.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Instruction {
+    pub text: String,
+    /// In bytes.
+    pub length: u32,
+    /// Where it may jump to, if the instruction itself says it.
+    pub target: Option<u32>,
+}
+
+/// The machine as scripts see it, between frames or, in a watched access, in the middle of one.
+pub trait Machine {
+    /// The memories; the first is the main one, the one with every CPU address is "System Bus".
+    fn domains(&self) -> Vec<MemoryDomain>;
+    /// The byte at `address` of a domain (by its position in `domains`), without side effects.
+    fn peek(&self, domain: usize, address: usize) -> u8;
+    fn poke(&mut self, domain: usize, address: usize, value: u8);
+    fn registers(&self) -> Vec<(&'static str, u32)>;
+    /// False if there is no such register, or it cannot be changed.
+    fn set_register(&mut self, name: &str, value: u32) -> bool;
+    /// Replaces the watched addresses; with none, watching costs nothing.
+    fn set_watches(&mut self, watches: &[Watch]);
+    /// The instruction at an address of the main CPU; `None` if the core has no disassembler.
+    fn disassemble(&self, _address: u32) -> Option<Instruction> {
+        None
+    }
+    /// The instruction the main CPU is at, to go with `disassemble`.
+    fn program_counter(&self) -> u32 {
+        0
+    }
 }
 
 /// The core of a system.
@@ -262,6 +334,23 @@ pub trait Core {
     /// The system's internals for the debugger (tiles, registers…); none by default.
     fn debug_views(&self) -> Vec<DebugView> {
         Vec::new()
+    }
+    /// The debugger is open (or was closed): a core that records something only for it, such as
+    /// who wrote each byte, does it only while open. Called often with the same value.
+    fn set_debugging(&mut self, _on: bool) {}
+    /// Details of an item the user clicked in a `DebugView::Image` that has `cell` > 0: `view` is
+    /// its title, `item` the number of the cell, by rows. None by default.
+    fn debug_item(&self, _view: &str, _item: usize) -> Vec<DebugGroup> {
+        Vec::new()
+    }
+    /// The machine for scripts (Lua); `None` if the core does not offer it.
+    fn machine(&mut self) -> Option<Box<dyn Machine + '_>> {
+        None
+    }
+    /// `run_frame`, calling `on_event` at each watched access (see `Machine::set_watches`): a read
+    /// or write once the instruction ends, an execution right before it.
+    fn run_frame_watched(&mut self, pads: &[u16], _on_event: &mut dyn FnMut(&mut dyn Machine, &WatchEvent)) {
+        self.run_frame(pads);
     }
     /// The system files found, in `SystemInfo::bios` order (`None` = not found). Called
     /// before every `load`; cores without BIOS ignore it.

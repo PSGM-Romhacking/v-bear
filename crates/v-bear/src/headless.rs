@@ -18,7 +18,40 @@ Options:
       --join <game> [out] [--force]
                       write a game that comes in parts (a .zip or .7z) as a single file, the parts
                       joined; out defaults to the game's name with the system's main extension
-  -h, --help          show this help";
+  -h, --help          show this help
+
+Tools without a window (docs/tools.md), all after running the game for --frames n frames (default: 0,
+or while there are scripts). Addresses in hexadecimal; a span is A-B, or A:N for N items:
+      --lua <script>      run a Lua script (may be repeated)
+      --output <folder>   where scripts and views write (default: output)
+      --state <file>      start from a save state
+      --input <list>      press buttons: 600:start,900:a (frame:button, for 8 frames)
+      --disasm <span>     disassemble 68000 code: 4000, 4000-40FF, 4000:20, pc
+      --dump <memory>[:<span>][=<file>]
+                          a memory in hexadecimal or to a file: vram, \"main ram:0-FF\", bus:FC0000:64
+      --view <name>[=<file.png>]
+                          a view of the debugger: screen, \"tiles 4bpp\", palette, video, routines, all
+      --item <view>:<x>,<y>
+                          what is there and who wrote it: screen:100,50, \"tiles 4bpp:1A\"
+      --regs              the registers of the 68000
+      --shot <file.png>   the last picture";
+
+/// Frames a button of `--input` stays pressed.
+pub const PRESS: u64 = 8;
+
+/// `600:start,900:a`: (frame, button).
+pub fn presses(list: &str) -> Result<Vec<(u64, input::Button)>, String> {
+    let one = |e: &str| {
+        let (f, b) = e.split_once(':')?;
+        Some((f.trim().parse().ok()?, input::Button::from_name(b.trim())?))
+    };
+    list.split(',').filter(|e| !e.trim().is_empty()).map(|e| one(e).ok_or(format!("not a button press: {e}"))).collect()
+}
+
+/// A save state written by the interface has a 16-byte header.
+pub fn state_payload(b: &[u8]) -> &[u8] {
+    if b.len() > 16 && b[..4] == *b"EFST" { &b[16..] } else { b }
+}
 
 struct Args {
     rom: PathBuf,
@@ -104,8 +137,7 @@ pub fn run() -> ExitCode {
     // included), to reproduce a bug from the exact moment it was saved.
     if let Some(p) = std::env::var_os("V_BEAR_STATE") {
         let loaded = std::fs::read(&p).map_err(|e| e.to_string()).and_then(|b| {
-            let payload = if b.len() > 16 && b[..4] == *b"EFST" { &b[16..] } else { &b[..] };
-            console.load_state(payload)
+            console.load_state(state_payload(&b))
         });
         match loaded {
             Ok(()) => println!("state: {}", std::path::Path::new(&p).display()),
@@ -171,7 +203,7 @@ pub fn run() -> ExitCode {
             }
             console.trace_live = i >= live_from;
             for &(f, b) in &script {
-                console.pads[0].set(b, (f..f + 8).contains(&i));
+                console.pads[0].set(b, (f..f + PRESS).contains(&i));
             }
             console.run_frame();
             if std::env::var_os("V_BEAR_WAV").is_some() {
@@ -259,7 +291,7 @@ pub fn run() -> ExitCode {
 
 /// bios/ or supracan.zip next to the ROM, in the current folder or next to
 /// the executable.
-fn default_bios(rom: &std::path::Path) -> Option<PathBuf> {
+pub fn default_bios(rom: &std::path::Path) -> Option<PathBuf> {
     let exe_dir = std::env::current_exe().ok().and_then(|e| e.parent().map(PathBuf::from));
     let dirs = [rom.parent().map(PathBuf::from), Some(PathBuf::from(".")), exe_dir];
     dirs.into_iter()

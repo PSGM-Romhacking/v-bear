@@ -15,7 +15,10 @@ What was tested:
   battery RAM). The same program checks that the BIOS is found in
   `system/supracan/`, `system/superacan/` and `system/SuperAcan/`, loose, in a `.zip` and in a `.7z`, and that
   Super Dragon Force (two parts, in a `.zip` or `.7z`) loads and shows the same picture as the joined file.
-- **FreeBSD and macOS:** the FreeBSD core is built by the release pipeline; there is no macOS release.
+- **RetroArch 1.22.2:** `.zip`, `.7z`, a game chosen inside each, Super Dragon Force's two-file `.zip` and a loose
+  `.bin` load.
+- **FreeBSD and macOS:** the FreeBSD core is built by the release pipeline; it was built in a virtual machine (14.5,
+  2026-12-29), where its tests pass, but not opened in RetroArch. There is no macOS release.
 - The picture, the sound and the frame rate were not compared between the core and the standalone app;
   the core reports the same 320 × 240 picture, 4:3 aspect and 59.92 fps as the app (`INFO`).
 
@@ -39,12 +42,12 @@ the libretro core use **the same** core crate, so an emulation fix applies to bo
 
 | libretro | Taken from |
 |---|---|
-| `retro_get_system_info` | `SystemInfo::name`, `extensions`; `need_fullpath = false`, `block_extract = false` (RetroArch unpacks `.zip`/`.7z`) |
+| `retro_get_system_info` | `SystemInfo::name`, `extensions` plus `zip` and `7z`; `need_fullpath = true`, `block_extract = true` (the core opens the archives itself) |
 | `retro_get_system_av_info` | the current frame's geometry, `Core::fps()`, audio at 48000 Hz |
 | `retro_load_game` | `SystemInfo::create(48000)` + `Core::load`; pixel format XRGB8888 |
 | `retro_run` | input poll → RetroPad bitmask per player → `Core::run_frame` → video and audio (f32 → i16) |
 | `retro_serialize*` | `Core::save_state` / `load_state` |
-| `retro_get_memory_*` | `RETRO_MEMORY_SYSTEM_RAM` → `Core::system_ram` (cheats and RetroAchievements) |
+| `retro_get_memory_*` | `RETRO_MEMORY_SYSTEM_RAM` → `Core::system_ram` (cheats and RetroAchievements); `RETRO_MEMORY_SAVE_RAM` → `Core::battery_ram` (`.srm`) |
 | core options | `Core::options()` / `set_option()`, as `v_bear_<key>` variables ("label; value\|value", the first value is the default) |
 | input descriptors | `SystemInfo::buttons` (only the buttons the system has, with their names) |
 
@@ -95,7 +98,7 @@ recognizes the games through that database was not tested.
 Two things that cost time: RetroArch **caches the core information**, so after copying a new `.info` the
 core can keep showing as `v_bear_libretro` with no description and the file browser keeps hiding `.bin`
 and `.can` files; clear RetroArch's core information cache and reopen it.
-The `.info` goes in RetroArch's `info/` folder.
+The `.info` goes in RetroArch's `info/` folder or next to the core (the Flatpak's `info/` is read-only; `make install-libretro` puts it there).
 
 ## Sending the core to libretro
 

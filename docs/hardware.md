@@ -226,6 +226,7 @@ Blocks of 8 words at `$100/$120/$140/$160` [1][18][29]. ⚠ MiSTer implements al
   (sprite records) · bits 10/9 decrement.
 - MiSTer: **real bus master** (BR/BG/BGACK, 4-clock cycles, CPU halted).
   MAME: instantaneous, with special cases for staiwbbl and rebelst.
+- A transfer that writes to a DMA control register does not start another one (`um6619_dma.sv`, and V-Bear).
 
 ### Controls [26][1]
 

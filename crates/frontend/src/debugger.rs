@@ -13,6 +13,7 @@ use std::collections::HashMap;
 use egui::{Align, Color32, CornerRadius, FontId, Layout, Margin, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Vec2};
 use emu_api::{Core, DebugGroup, DebugValue, DebugView, SystemInfo};
 
+use crate::code::Code;
 use crate::i18n::{tr, trf};
 use crate::theme::bold;
 use crate::widgets::Look;
@@ -23,7 +24,7 @@ const ROW: usize = 16;
 #[derive(Default)]
 pub struct Debugger {
     pub open: bool,
-    /// 0 = memory; n = the core's view n - 1.
+    /// 0 = memory; n = the core's view n - 1; the one after them = the disassembler.
     pub(crate) tab: usize,
     /// RAM as of the last frame shown, to highlight what changed.
     prev: Vec<u8>,
@@ -31,7 +32,10 @@ pub struct Debugger {
     selected: Option<usize>,
     edit: String,
     textures: HashMap<&'static str, egui::TextureHandle>,
+    /// The item clicked in an image view: (view, item).
+    picked: Option<(&'static str, usize)>,
     muted: Vec<bool>,
+    code: Code,
 }
 
 /// Actions the debugger asks of the app (pausing and stepping live there).
@@ -42,10 +46,14 @@ pub struct Requests {
 }
 
 impl Debugger {
-    /// Shows the window (if open). `core` is `None` without a game.
-    pub fn show(&mut self, ctx: &egui::Context, look: &Look, sys: &SystemInfo, core: Option<&mut dyn Core>, paused: bool) -> Requests {
+    /// Shows the window (if open). `core` is `None` without a game; `record`: someone else (a
+    /// script) wants what the core records for the debugger.
+    pub fn show(&mut self, ctx: &egui::Context, look: &Look, sys: &SystemInfo, core: Option<&mut dyn Core>, paused: bool, record: bool) -> Requests {
         let mut req = Requests::default();
         if !self.open {
+            if let Some(core) = core {
+                core.set_debugging(record);
+            }
             return req;
         }
         let builder = egui::ViewportBuilder::default().with_title(tr("Debugger")).with_inner_size([760.0, 620.0]).with_min_inner_size([560.0, 400.0]);
@@ -70,7 +78,9 @@ impl Debugger {
                 egui::Frame::new().inner_margin(16).show(ui, |ui| look.hint(ui, &tr("No game loaded")));
                 return;
             };
+            core.set_debugging(true);
             let views = core.debug_views();
+            let has_code = core.machine().is_some_and(|m| m.disassemble(0).is_some());
             look.strip(ui, |ui| {
                 self.toolbar(ui, look, core, paused, req);
                 ui.add_space(4.0);
@@ -78,18 +88,29 @@ impl Debugger {
                     .chain(views.iter().map(|v| match v {
                         DebugView::Image { title, .. } | DebugView::Table { title, .. } => *title,
                     }))
+                    .chain(has_code.then_some("Code"))
                     .collect();
                 look.tabs(ui, &titles, &mut self.tab);
             });
             self.track_changes(core.system_ram());
+            let mut go = None;
             egui::Frame::new().inner_margin(Margin::same(14)).show(ui, |ui| match self.tab.checked_sub(1).and_then(|i| views.get(i)) {
+                None if has_code && self.tab == views.len() + 1 => {
+                    if let Some(m) = core.machine() {
+                        self.code.show(ui, look, m.as_ref());
+                    }
+                }
                 None => {
                     self.tab = 0;
                     self.memory(ui, look, sys, core);
                 }
-                Some(DebugView::Image { title, width, height, pixels, cell }) => self.image(ui, look, title, *width, *height, pixels, *cell),
-                Some(DebugView::Table { groups, .. }) => cards(ui, look, groups),
+                Some(DebugView::Image { title, width, height, pixels, cell }) => go = self.image(ui, look, core, title, *width, *height, pixels, *cell),
+                Some(DebugView::Table { groups, .. }) => go = cards(ui, look, groups),
             });
+            if let Some(address) = go.filter(|_| has_code) {
+                self.code.go(address);
+                self.tab = views.len() + 1;
+            }
         });
     }
 
@@ -267,52 +288,75 @@ impl Debugger {
     }
 
     /// The image enlarged by an integer factor; with `cell`, a grid and the number of
-    /// the item under the mouse.
+    /// the item under the mouse; a click shows what the core knows about it.
     #[allow(clippy::too_many_arguments)]
-    fn image(&mut self, ui: &mut egui::Ui, look: &Look, title: &'static str, w: usize, h: usize, pixels: &[u32], cell: usize) {
+    fn image(&mut self, ui: &mut egui::Ui, look: &Look, core: &dyn Core, title: &'static str, w: usize, h: usize, pixels: &[u32], cell: usize) -> Option<u32> {
         let rgb: Vec<u8> = pixels.iter().flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8]).collect();
         let img = egui::ColorImage::from_rgb([w, h], &rgb);
         let tex = self.textures.entry(title).or_insert_with(|| ui.ctx().load_texture(format!("debug_{title}"), img.clone(), egui::TextureOptions::NEAREST));
         tex.set(img, egui::TextureOptions::NEAREST);
         let p = look.p;
-        let caption_h = 28.0;
+        let picked = self.picked.filter(|(view, _)| *view == title).map(|(_, item)| item);
+        let details = picked.map(|item| core.debug_item(title, item)).filter(|d| !d.is_empty());
+        // under the image: the caption and, if something was clicked, its details
+        let caption_h = 28.0 + if details.is_some() { (ui.available_height() * 0.45).max(180.0) } else { 0.0 };
         // largest integer scale that fits
         let k = ((ui.available_width() - 24.0) / w as f32).min((ui.available_height() - caption_h - 24.0) / h as f32).floor().max(1.0);
         let size = Vec2::new(w as f32 * k, h as f32 * k);
         let mut caption = match (w.checked_div(cell), h.checked_div(cell)) {
-            (Some(cols), Some(rows)) => trf("{cols} × {rows} of {n} × {n} pixels · {k}×", &[("cols", &cols.to_string()), ("rows", &rows.to_string()), ("n", &cell.to_string()), ("k", &k.to_string())]),
+            (Some(cols), Some(rows)) if cell > 1 => trf("{cols} × {rows} of {n} × {n} pixels · {k}×", &[("cols", &cols.to_string()), ("rows", &rows.to_string()), ("n", &cell.to_string()), ("k", &k.to_string())]),
             _ => format!("{w} × {h} · {k}×"),
         };
         ui.vertical_centered(|ui| {
-            egui::Frame::new().fill(p.bg_sidebar).stroke(Stroke::new(1.0, p.border)).inner_margin(Margin::same(10)).show(ui, |ui| {
-                let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
+            // an image larger than the window, even at 1×, scrolls
+            let view = egui::ScrollArea::both().max_height((ui.available_height() - caption_h).max(100.0));
+            view.show(ui, |ui| egui::Frame::new().fill(p.bg_sidebar).stroke(Stroke::new(1.0, p.border)).inner_margin(Margin::same(10)).show(ui, |ui| {
+                let (rect, resp) = ui.allocate_exact_size(size, if cell > 0 { Sense::click() } else { Sense::hover() });
                 let painter = ui.painter();
                 painter.image(tex.id(), rect, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
                 if cell > 0 {
                     let step = cell as f32 * k;
                     let grid = Stroke::new(1.0, Color32::from_white_alpha(18));
-                    for i in 1..w / cell {
-                        painter.vline(rect.left() + i as f32 * step, rect.y_range(), grid);
+                    // with cells of a few pixels the grid would cover the image
+                    if step >= 6.0 {
+                        for i in 1..w / cell {
+                            painter.vline(rect.left() + i as f32 * step, rect.y_range(), grid);
+                        }
+                        for i in 1..h / cell {
+                            painter.hline(rect.x_range(), rect.top() + i as f32 * step, grid);
+                        }
                     }
-                    for i in 1..h / cell {
-                        painter.hline(rect.x_range(), rect.top() + i as f32 * step, grid);
+                    let mark = |item: usize, color| {
+                        let (cx, cy) = (item % (w / cell), item / (w / cell));
+                        let r = Rect::from_min_size(rect.min + Vec2::new(cx as f32 * step, cy as f32 * step), Vec2::splat(step));
+                        painter.rect_stroke(r, CornerRadius::ZERO, Stroke::new(2.0, color), StrokeKind::Outside);
+                    };
+                    if let Some(item) = picked {
+                        mark(item, p.warning);
                     }
                     if let Some(pos) = resp.hover_pos() {
                         let (cx, cy) = (((pos.x - rect.left()) / step) as usize, ((pos.y - rect.top()) / step) as usize);
-                        let r = Rect::from_min_size(rect.min + Vec2::new(cx as f32 * step, cy as f32 * step), Vec2::splat(step));
-                        painter.rect_stroke(r, CornerRadius::ZERO, Stroke::new(2.0, p.text_accent), StrokeKind::Outside);
-                        caption = trf("Tile {n}", &[("n", &format!("{:02X}", cy * (w / cell) + cx))]);
+                        // the right and bottom edges belong to the last cells
+                        let item = cy.min(h / cell - 1) * (w / cell) + cx.min(w / cell - 1);
+                        mark(item, p.text_accent);
+                        caption = if cell > 1 { trf("Tile {n}", &[("n", &format!("{item:02X}"))]) } else { format!("{cx}, {cy}") };
+                        if resp.clicked() {
+                            self.picked = if picked == Some(item) { None } else { Some((title, item)) };
+                        }
                     }
                 }
-            });
+            }));
             ui.add_space(4.0);
             look.hint(ui, &caption);
         });
+        details.and_then(|groups| cards(ui, look, &groups))
     }
 }
 
-/// The core's groups as cards of the same width, side by side while they fit.
-fn cards(ui: &mut egui::Ui, look: &Look, groups: &[DebugGroup]) {
+/// The core's groups as cards of the same width, side by side while they fit. Returns the address
+/// of an instruction that was clicked.
+fn cards(ui: &mut egui::Ui, look: &Look, groups: &[DebugGroup]) -> Option<u32> {
+    let mut clicked = None;
     let p = look.p;
     // as many columns as fit (cards at least 190 px), sharing the width; 26 = margins + outline
     let (gap, extra) = (12.0, 26.0);
@@ -320,36 +364,44 @@ fn cards(ui: &mut egui::Ui, look: &Look, groups: &[DebugGroup]) {
     let cols = (((avail + gap) / (190.0 * look.scale.max(1.0) + extra + gap)).floor() as usize).clamp(1, groups.len().max(1));
     let width = (avail - gap * (cols - 1) as f32) / cols as f32 - extra;
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-        ui.with_layout(Layout::left_to_right(Align::Min).with_main_wrap(true), |ui| {
-            ui.spacing_mut().item_spacing = Vec2::splat(gap);
-            for (gi, g) in groups.iter().enumerate() {
+        ui.spacing_mut().item_spacing = Vec2::splat(gap);
+        // explicit rows: a wrapping layout does not wrap frames, whose width it learns too late
+        for (row, cards) in groups.chunks(cols).enumerate() {
+            ui.horizontal_top(|ui| for (i, g) in cards.iter().enumerate() {
                 egui::Frame::new().fill(p.bg_sidebar).stroke(Stroke::new(1.0, p.border)).inner_margin(Margin::same(12)).show(ui, |ui| {
                     ui.set_width(width);
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 6.0;
                         look.section(ui, &tr(g.title));
                         ui.add_space(2.0);
-                        egui::Grid::new(("debug_group", gi)).num_columns(2).spacing([16.0, 7.0]).min_col_width(width * 0.42).show(ui, |ui| {
+                        egui::Grid::new(("debug_group", row * cols + i)).num_columns(2).spacing([16.0, 7.0]).min_col_width(width * 0.42).show(ui, |ui| {
                             for (name, value) in &g.rows {
                                 ui.label(RichText::new(tr(name)).size(look.f.base).color(p.text_muted));
-                                value_cell(ui, look, value);
+                                clicked = value_cell(ui, look, value).or(clicked);
                                 ui.end_row();
                             }
                         });
                     });
                 });
-            }
-        });
+            });
+        }
     });
+    clicked
 }
 
-fn value_cell(ui: &mut egui::Ui, look: &Look, value: &DebugValue) {
+fn value_cell(ui: &mut egui::Ui, look: &Look, value: &DebugValue) -> Option<u32> {
     let p = look.p;
     let mono = FontId::monospace(look.f.base);
     match value {
         DebugValue::Text(t) => {
             let t = if t == "muted" { tr("muted") } else { t.clone() };
             ui.label(RichText::new(t).font(mono).color(p.text_main));
+        }
+        DebugValue::Code(a) => {
+            let r = ui.add(egui::Label::new(RichText::new(format!("${a:06X}")).font(mono).color(p.text_accent)).sense(Sense::click()));
+            if r.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tr("Show the code")).clicked() {
+                return Some(*a);
+            }
         }
         DebugValue::Flag(on) => {
             ui.horizontal(|ui| {
@@ -366,4 +418,5 @@ fn value_cell(ui: &mut egui::Ui, look: &Look, value: &DebugValue) {
             });
         }
     }
+    None
 }

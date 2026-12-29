@@ -2,11 +2,13 @@
 //!
 //! Usage: v-bear [GAME.zip|.bin | FOLDER] [--scale N]
 //!        v-bear GAME --frames N [--bios PATH]   (no window: tests, see headless.rs)
+//!        v-bear GAME --lua SCRIPT, --disasm ADDRESS…   (no window: tools, see tools.rs)
 
 // on Windows, a window app (no console window behind it)
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod headless;
+mod tools;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -82,6 +84,9 @@ fn main() -> ExitCode {
     if args.iter().any(|a| a == "-h" || a == "--help") {
         println!("{}", headless::USAGE);
         return ExitCode::SUCCESS;
+    }
+    if tools::wanted(&args) {
+        return tools::run(&args);
     }
     if args.iter().any(|a| a == "--frames") {
         return headless::run();

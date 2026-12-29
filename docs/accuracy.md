@@ -95,22 +95,22 @@ and is not reliable on a still picture):
 
 | Game | LAG | Differing pixels | Differing RAM bytes |
 |---|---|---|---|
-| Boom Zoo | 5 | **0** | 1 |
-| Formosa Duel | 9 | **0** | 9 |
+| Boom Zoo | 5 | **0** | 3 |
+| Formosa Duel | 9 | **0** | 8 |
 | Gambling Lord | 2 | 5,629 | 124 |
 | Journey to the Laugh | 9 | **0** | 2 |
-| Magical Pool | 3 | **0** | 451 |
-| Monopoly: Adventure in Africa | 2 | **0** | 1 |
+| Magical Pool | 3 | **0** | 455 |
+| Monopoly: Adventure in Africa | 2 | **0** | 47 |
 | Rebel Star | 0 | **0** | **0** |
-| Sango Fighter | −2 | 10,643 | 52 |
+| Sango Fighter | 0 | 10,643 | 25 |
 | Speedy Dragon | 6 | **0** | 37 |
 | Super Dragon Force | 16 | **0** | 868 |
 | Super Taiwanese Baseball League | 2 | **0** | 13 |
-| The Son of Evil | −4 | **0** | 6 |
+| The Son of Evil | −8 | **0** | 6 |
 
 - **Picture identical, pixel by pixel and color by color, in 10 of 12 games.**
-- **RAM:** identical in Rebel Star; at most 13 differing bytes of 65,536 in 6 more (Boom Zoo, Formosa Duel,
-  Journey, Monopoly, Baseball, The Son of Evil).
+- **RAM:** identical in Rebel Star; at most 13 differing bytes of 65,536 in 5 more (Boom Zoo, Formosa Duel,
+  Journey, Baseball, The Son of Evil). Measured again on 2026-12-29: 0.5.3 and 0.6.0 give the same numbers.
 - **Also compared, outside this table:** the BIOS intro (the "A'can" logo), frames 100 to 125 of Boom Zoo, is
   identical in all 26 frames (0 pixels of 71,680 at 5 bits per color channel; checked at 8 bits per
   channel on frame 120 only), with a constant offset of 1 frame.
@@ -143,11 +143,11 @@ against V-Bear.
 - **Gambling Lord (picture).** Identical at 8 of the 26 frames from 290 to 315 (292, 294, 298, 302, 306, 309,
   310 and 314) and 1,900 to 5,600 pixels at the others, with the same kind of difference (1 or 2 levels in a
   color channel). Not analyzed channel by channel.
-- **Magical Pool, Speedy Dragon and Super Dragon Force (RAM).** 451, 37 and 868 bytes differ with the
+- **Magical Pool, Speedy Dragon and Super Dragon Force (RAM).** 455, 37 and 868 bytes differ with the
   picture identical. Not investigated. Super Dragon Force comes in two ROM files (two mask ROMs); an
   earlier run of the comparison used only one of them (a bug in `compare.py`, fixed), so its number was
   discarded. The 868 is with the whole 3 MB and a window of ±40 frames (the best alignment, 16, is inside it).
-- **A few bytes in the other games' RAM** (1 to 13): in Boom Zoo at frame 120, 9 bytes: 2 counters one step
+- **A few bytes in the other games' RAM** (2 to 13; 47 in Monopoly): in Boom Zoo at frame 120, 9 bytes: 2 counters one step
   apart and 7 bytes at the top of the 68000's stack. Probably because the two sides stop at slightly
   different points of the frame (not proven; the RAM was compared only at one point of the frame).
 - **Later frames, menus and matches.** Nothing past frame 300 and no button pressed was compared, except the
@@ -187,7 +187,7 @@ none of them is the console.
 |---|---|---|
 | Picture (tiles, sprites, backgrounds, priorities, palette) | 0 differing pixels against the simulated MiSTer core in 10 of 12 games at frame 300; BIOS intro identical in 26 frames | strong, within the first 300 frames |
 | Windows and per-line tables | Magical Pool's circle: 0 pixels at frames 290, 300 and 305, decided with the simulation and with MAME | strong for window 0; the other windows were not isolated |
-| 68000 and 65C02 (the `m68k` and `mos6502` crates) | indirect: the games run and the RAM is identical in Rebel Star and within 13 bytes in 6 more | weak: no instruction test suite was run |
+| 68000 and 65C02 (the `m68k` and `mos6502` crates) | indirect: the games run and the RAM is identical in Rebel Star and within 13 bytes in 5 more | weak: no instruction test suite was run |
 | Interrupts and timing | same RAM and picture as the simulation; the Sango Fighter and Gambling Lord fade is **not** identical | partial |
 | Sound | none against a reference: the simulation has no audio output | none |
 | Controls | scenes played against MAME 0.289, listed in [Compatibility](compatibility.md) | partial |

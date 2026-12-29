@@ -253,6 +253,12 @@ pub extern "C" fn retro_api_version() -> c_uint {
     RETRO_API_VERSION
 }
 
+/// `read_content`, with a panic turned into `None`: the .7z decoder panics on damaged data, and
+/// that must not unwind into the frontend (it would end RetroArch).
+fn read_content_safe(path: &str) -> Option<Vec<u8>> {
+    catch_unwind(|| read_content(path)).ok().flatten()
+}
+
 /// The game's bytes, from its path: a loose file, or all the files inside a `.zip` or `.7z`, joined
 /// largest first (the order of the mask ROMs, as in the standalone app).
 fn read_content(path: &str) -> Option<Vec<u8>> {
@@ -368,7 +374,7 @@ pub unsafe extern "C" fn retro_load_game(game: *const RetroGameInfo) -> bool {
     }
     let rom: Vec<u8> = unsafe {
         let g = &*game;
-        let from_path = if g.path.is_null() { None } else { CStr::from_ptr(g.path).to_str().ok().and_then(read_content) };
+        let from_path = if g.path.is_null() { None } else { CStr::from_ptr(g.path).to_str().ok().and_then(read_content_safe) };
         match from_path {
             Some(v) => v,
             None => {
@@ -407,6 +413,28 @@ pub unsafe extern "C" fn retro_load_game(game: *const RetroGameInfo) -> bool {
 /// the main one), then the spellings of the MiSTer (`SuperAcan`) and plain `superacan`; the system
 /// directory itself comes last.
 const BIOS_FOLDERS: [&str; 3] = ["supracan", "superacan", "SuperAcan"];
+
+/// The BIOS files still missing that are inside a .7z; entries over `biggest` bytes are skipped.
+fn bios_from_7z(p: &std::path::Path, biggest: u64, found: &mut [Option<Vec<u8>>]) {
+    let Ok(mut r) = sevenz_rust::SevenZReader::open(p, sevenz_rust::Password::empty()) else { return };
+    // the CRC32 of each file is in the archive's directory: nothing is unpacked unless
+    // one of them is a BIOS file that is still missing
+    let missing = |found: &[Option<Vec<u8>>], crc: u64| INFO.bios.iter().zip(found).any(|(b, s)| s.is_none() && u64::from(b.crc32) == crc);
+    if !r.archive().files.iter().any(|f| f.has_stream() && !f.is_directory() && f.has_crc && missing(found, f.crc)) {
+        return;
+    }
+    // an unreadable archive is the same as one without the file: the caller reports what is missing
+    let _ = r.for_each_entries(|entry, reader| {
+        if entry.has_stream() && !entry.is_directory() && entry.size() <= biggest {
+            let mut v = Vec::new();
+            reader.read_to_end(&mut v)?;
+            offer_bios(found, v);
+        } else {
+            std::io::copy(reader, &mut std::io::sink())?; // skip ahead in the solid block
+        }
+        Ok(true)
+    });
+}
 
 /// Gives `data` to the first free slot of `INFO.bios` whose CRC32 it has.
 fn offer_bios(found: &mut [Option<Vec<u8>>], data: Vec<u8>) {
@@ -457,23 +485,9 @@ unsafe fn system_files(env: EnvironmentFn) -> Vec<Option<Vec<u8>>> {
                     }
                 }
             } else if ext("7z") {
-                let Ok(mut r) = sevenz_rust::SevenZReader::open(&p, sevenz_rust::Password::empty()) else { continue };
-                // the CRC32 of each file is in the archive's directory: nothing is unpacked unless
-                // one of them is a BIOS file that is still missing
-                let missing = |found: &[Option<Vec<u8>>], crc: u64| INFO.bios.iter().zip(found).any(|(b, s)| s.is_none() && u64::from(b.crc32) == crc);
-                if !r.archive().files.iter().any(|f| f.has_stream() && !f.is_directory() && f.has_crc && missing(&found, f.crc)) {
-                    continue;
-                }
-                let _ = r.for_each_entries(|entry, reader| {
-                    if entry.has_stream() && !entry.is_directory() && entry.size() <= biggest {
-                        let mut v = Vec::new();
-                        reader.read_to_end(&mut v)?;
-                        offer_bios(&mut found, v);
-                    } else {
-                        std::io::copy(reader, &mut std::io::sink())?; // skip ahead in the solid block
-                    }
-                    Ok(true)
-                });
+                // a damaged archive (the decoder panics on some) must not hide the BIOS files elsewhere;
+                // `found` only ever receives whole files, so it is still good after a panic
+                let _ = catch_unwind(AssertUnwindSafe(|| bios_from_7z(&p, biggest, &mut found)));
             } else if sizes.contains(&e.metadata().map_or(0, |m| m.len()))
                 && let Ok(data) = std::fs::read(&p)
             {
@@ -729,5 +743,26 @@ mod tests {
         assert_eq!(*FRAME.lock().unwrap(), after);
         retro_unload_game();
         retro_deinit();
+    }
+
+    /// The .7z decoder panics on some damaged files. Every byte of a small archive is changed in
+    /// turn; each must be read or refused.
+    #[test]
+    fn damaged_7z_is_refused_without_a_panic() {
+        let dir = std::env::temp_dir().join(format!("v-bear-damaged-7z-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("game.bin"), (0..3000u32).map(|i| ((i * i) >> 5) as u8).collect::<Vec<_>>()).unwrap();
+        let file = dir.join("game.7z");
+        sevenz_rust::compress_to_path(dir.join("game.bin"), &file).unwrap();
+        let path = file.to_str().unwrap();
+        let good = std::fs::read(&file).unwrap();
+        assert_eq!(read_content_safe(path).map(|v| v.len()), Some(3000));
+        for i in 0..good.len() {
+            let mut bad = good.clone();
+            bad[i] ^= 0xFF;
+            std::fs::write(&file, &bad).unwrap();
+            let _ = read_content_safe(path);
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

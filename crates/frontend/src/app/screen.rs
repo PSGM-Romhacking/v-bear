@@ -83,6 +83,7 @@ impl App {
                 painter.image(c.id(), rect, uv, Color32::WHITE);
             }
             painter.image(tex.id(), dst, full_uv, Color32::WHITE);
+            self.lua.paint(painter, dst, [tw, th]);
             // filters: dark lines between the game's lines (and phosphor grid on CRT)
             if self.filter != Filter::None && s >= 2.0 {
                 let (rh, rw) = (size.y / th as f32, size.x / tw as f32);

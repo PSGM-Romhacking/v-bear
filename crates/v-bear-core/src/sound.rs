@@ -13,11 +13,13 @@ use serde::{Deserialize, Serialize};
 /// One output sample every 80 sound-CPU cycles: 44744.3 Hz.
 pub const SAMPLE_RATE: f64 = 10_738_635.0 / 3.0 / 80.0;
 const CYCLES_PER_SAMPLE: u32 = 80;
+/// U11, 64 KiB: every address the 65C02 can form is inside it.
+const RAM_SIZE: usize = 0x1_0000;
 
 type Cpu = CPU<SoundBus, Mos65C02<true, true>>;
 
 #[derive(Clone, Serialize, Deserialize)]
-#[serde(from = "SoundState", into = "SoundState")]
+#[serde(try_from = "SoundState", into = "SoundState")]
 pub struct Sound {
     pub cpu: Cpu,
     /// $E9001C bit 0: the 65C02 runs (set) or is held in reset.
@@ -95,8 +97,18 @@ impl From<Sound> for SoundState {
     }
 }
 
-impl From<SoundState> for Sound {
-    fn from(s: SoundState) -> Self {
+impl TryFrom<SoundState> for Sound {
+    type Error = String;
+
+    /// Refuses a damaged state: the RAM is indexed with 16-bit addresses without checking, and the
+    /// sampler waits for its counter to be exactly `CYCLES_PER_SAMPLE`.
+    fn try_from(s: SoundState) -> Result<Self, String> {
+        if s.bus.ram.len() != RAM_SIZE {
+            return Err(format!("damaged save state: sound RAM has {} bytes, not {RAM_SIZE}", s.bus.ram.len()));
+        }
+        if s.bus.sampler.sample_cnt >= CYCLES_PER_SAMPLE {
+            return Err("damaged save state: sampler counter out of range".into());
+        }
         // The core keeps two things private: the wait state and the last NMI
         // level it saw (NMI is edge triggered). Both are put back by running
         // instructions on a scratch copy of the bus, which is then dropped.
@@ -127,13 +139,13 @@ impl From<SoundState> for Sound {
         r.program_counter = s.pc;
         r.status = Status::from_bits_truncate(s.p);
         cpu.cycles = s.cycles;
-        Self { cpu, running: s.running, overshoot: s.overshoot }
+        Ok(Self { cpu, running: s.running, overshoot: s.overshoot })
     }
 }
 
 impl Sound {
     pub fn new(image: Option<&[u8]>) -> Self {
-        let mut ram = vec![0; 0x1_0000];
+        let mut ram = vec![0; RAM_SIZE];
         // The internal 16 KiB image is copied into sound RAM as the machine
         // leaves reset.
         if let Some(img) = image {
@@ -158,6 +170,10 @@ impl Sound {
             sampler: Sampler::new(),
         };
         Self { cpu: CPU::new(bus, Mos65C02), running: false, overshoot: 0 }
+    }
+
+    pub fn bus_ref(&self) -> &SoundBus {
+        &self.cpu.memory
     }
 
     pub fn bus(&mut self) -> &mut SoundBus {
@@ -634,7 +650,7 @@ mod tests {
     /// Round trip through the save state form.
     fn reload(snd: &Sound) -> Sound {
         let state: SoundState = snd.clone().into();
-        state.into()
+        state.try_into().unwrap()
     }
 
     #[test]
@@ -730,5 +746,14 @@ mod tests {
         // One full-volume voice peaks at 127 × 240 >> 4 = 1905 of 32768.
         assert!(peak > 0.025, "voice is silent");
         assert!(s.ch[0].active, "looping voice stopped");
+    }
+
+    /// The counter is compared with `==`: past the end it would run on, silent, for minutes.
+    #[test]
+    fn state_with_the_sampler_counter_out_of_range_is_refused() {
+        let mut state = SoundState::from(Sound::new(None));
+        state.bus.sampler.sample_cnt = CYCLES_PER_SAMPLE;
+        assert!(Sound::try_from(state).is_err());
+        assert!(Sound::try_from(SoundState::from(Sound::new(None))).is_ok());
     }
 }

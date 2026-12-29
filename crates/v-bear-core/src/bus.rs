@@ -8,7 +8,10 @@ use serde::{Deserialize, Serialize};
 use crate::bios::Bios;
 use crate::cart::Cartridge;
 use crate::sound::Sound;
-use crate::video::Video;
+use crate::trace::{By, Trace};
+use crate::watch::Watcher;
+use emu_api::Access;
+use crate::video::{REG_WORDS, VRAM_SIZE, Video};
 
 /// CPU clock: MCLK / 5.
 pub const CPU_HZ: u32 = 10_738_635;
@@ -26,6 +29,9 @@ pub mod irq {
     pub const MAILBOX: u8 = 6;
     pub const VBLANK: u8 = 7;
 }
+
+/// Work RAM at $FC0000, 64 KiB.
+const WRAM_SIZE: usize = 0x1_0000;
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Bus {
@@ -57,6 +63,11 @@ pub struct Bus {
     pub irq_req: u8,
     pub frc: Frc,
     dma: [DmaChannel; 2],
+    /// A host / sprite transfer is running. Never set between frames, so not saved.
+    #[serde(skip)]
+    host_dma_busy: bool,
+    #[serde(skip)]
+    sprite_dma_busy: bool,
     /// $E90B3C, written and read once by the IPL.
     egg: u16,
     /// CPU cycles the bus held the CPU (DMA), to charge to the scheduler.
@@ -68,6 +79,12 @@ pub struct Bus {
     pub sram_reads: u32,
     #[serde(skip)]
     pub sram_writes: u32,
+    /// The debugger's record of who wrote what, while it is open.
+    #[serde(skip)]
+    pub(crate) trace: Option<Box<Trace>>,
+    /// Addresses a script watches.
+    #[serde(skip)]
+    pub(crate) watch: Option<Box<Watcher>>,
 }
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -95,7 +112,7 @@ impl Bus {
         Self {
             cart,
             bios,
-            wram: vec![0; 0x1_0000],
+            wram: vec![0; WRAM_SIZE],
             snd,
             sram: vec![0; 0x8000],
             sram_dirty: false,
@@ -107,12 +124,31 @@ impl Bus {
             irq_req: 0,
             frc: Frc::default(),
             dma: [DmaChannel::default(); 2],
+            host_dma_busy: false,
+            sprite_dma_busy: false,
             egg: 0,
             stall: 0,
             irq_taken: [0; 8],
             sram_reads: 0,
             sram_writes: 0,
+            trace: None,
+            watch: None,
         }
+    }
+
+    /// Whether the memories read from a save state have the size the machine indexes them with.
+    pub(crate) fn check_sizes(&self) -> Result<(), String> {
+        // the sound side checks itself while it is read (`SoundState`)
+        for (name, len, expected) in [
+            ("work RAM", self.wram.len(), WRAM_SIZE),
+            ("video RAM", self.video.vram.len(), VRAM_SIZE),
+            ("video registers", self.video.regs.len(), REG_WORDS),
+        ] {
+            if len != expected {
+                return Err(format!("damaged save state: {name} has {len} entries, not {expected}"));
+            }
+        }
+        Ok(())
     }
 
     /// The level presented on !IPL: the highest pending, masked source.
@@ -266,6 +302,9 @@ impl Bus {
     /// `mask` selects the byte lanes: 0xFF00 upper, 0x00FF lower, 0xFFFF both.
     pub fn write16(&mut self, addr: u32, data: u16, mask: u16) {
         let addr = addr & 0xFF_FFFE;
+        if self.trace.is_some() {
+            self.trace_write(addr);
+        }
         match addr >> 16 {
             0xE8 => {
                 let a = addr as usize & 0xFFFE;
@@ -327,6 +366,46 @@ impl Bus {
         }
     }
 
+    #[cold]
+    fn trace_write(&mut self, addr: u32) {
+        let table = (self.video.reg(0x20) as u32 & 0x7FFF) << 2;
+        let sprites = table..table + ((self.video.reg(0x22) as u32 & 0x7FFF) + 1).min(128) * 8;
+        if let Some(t) = &mut self.trace {
+            t.write(addr, sprites);
+        }
+    }
+
+    #[inline]
+    fn trace_read(&mut self, addr: u32) {
+        if let Some(t) = &mut self.trace {
+            t.read(addr);
+        }
+    }
+
+    /// An access that a script may be watching.
+    #[inline]
+    fn watched(&mut self, access: Access, addr: u32, value: u32, bytes: u8, dma: bool) {
+        if let Some(w) = &mut self.watch {
+            w.access(access, addr, value, bytes, dma);
+        }
+    }
+
+    /// The byte at an address, without side effects: ports read as 0.
+    pub fn peek(&self, addr: u32) -> u8 {
+        let addr = addr & 0xFF_FFFF;
+        let a = addr as usize;
+        let half = |w: u16| w.to_be_bytes()[a & 1];
+        match addr >> 16 {
+            0x00..=0x3F | 0xF8..=0xFB => half(self.rom_word(addr & !1)),
+            0xE8 => self.snd.bus_ref().host_read(a & 0xFFFF),
+            0xEC => if a & 1 == 0 { 0xFF } else { self.sram[(a >> 1) & 0x7FFF] },
+            0xF0 if addr & 0xFC00 == 0 => half(self.video.regs[(a & 0x3FF) >> 1]),
+            0xF4 | 0xF5 => self.video.vram[a & 0x1_FFFF],
+            0xFC..=0xFF => self.wram[a & 0xFFFF],
+            _ => 0,
+        }
+    }
+
     /// The host port takes the whole data bus whatever the strobes: a byte
     /// write carries the byte on both halves, and games write these
     /// registers as bytes (Sango Fighter's $E90010 = $B8 enables IRQ4).
@@ -377,8 +456,12 @@ impl Bus {
             4 => ch.count = v,
             _ => {
                 ch.ctrl = v;
-                // Only a write touching the low byte triggers.
-                if mask & 0x00FF != 0 && v & 0x8800 != 0 {
+                // Only a write touching the low byte triggers, and only with the engine idle: a
+                // transfer that writes a control register changes it but starts nothing (MiSTer
+                // um6619_dma.sv takes the trigger in T_IDLE). Without this, a transfer aimed at
+                // its own control register would never end.
+                let idle = !self.host_dma_busy && !self.sprite_dma_busy;
+                if idle && mask & 0x00FF != 0 && v & 0x8800 != 0 {
                     self.host_dma(n);
                 }
             }
@@ -393,8 +476,14 @@ impl Bus {
         if crate::debug::on("dma") {
             eprintln!("DMA{n} {src:08X} -> {dst:08X} x{:X} ctrl {ctrl:04X}", count as u32 + 1);
         }
+        self.host_dma_busy = true;
         for _ in 0..=count {
             let w = self.read16(src);
+            self.watched(Access::Read, src, w as u32, 2, true);
+            self.watched(Access::Write, dst, w as u32, 2, true);
+            if let Some(t) = &mut self.trace {
+                t.dma(By::HostDma, Some(src));
+            }
             self.write16(dst, w, 0xFFFF);
             if ctrl & 0x1000 != 0 {
                 src = if ctrl & 0x0200 != 0 { src.wrapping_sub(2) } else { src.wrapping_add(2) };
@@ -404,12 +493,22 @@ impl Bus {
                 dst = dst.wrapping_sub(0x10);
             }
         }
+        self.host_dma_busy = false;
+        if let Some(t) = &mut self.trace {
+            t.dma_end();
+        }
         // Two four-clock bus cycles per unit, with the CPU stopped.
         self.stall += (count as u32 + 1) * 8;
     }
 
-    /// Sprite DMA, programmed at $F00010-$F0001E and run by the UM6619.
+    /// Sprite DMA, programmed at $F00010-$F0001E and run by the UM6619. One started by a host
+    /// transfer runs at once, under the same bus grant. One started by a sprite transfer is
+    /// dropped: the real chip would queue it, over and over, and never give the bus back.
     fn sprite_dma(&mut self, cmd: crate::video::SpriteDma) {
+        if self.sprite_dma_busy {
+            return;
+        }
+        self.sprite_dma_busy = true;
         let mut src = cmd.src;
         let mut dst = cmd.dst;
         let local = (0xF4_0000..0xF6_0000).contains(&(dst & 0xFF_FFFF));
@@ -418,7 +517,17 @@ impl Bus {
         }
         for _ in 0..=cmd.count {
             let w = if cmd.fill { 0 } else { self.read16(src) };
+            if !cmd.fill {
+                self.watched(Access::Read, src, w as u32, 2, true);
+            }
+            self.watched(Access::Write, dst, w as u32, 2, true);
+            if let Some(t) = &mut self.trace {
+                t.dma(By::SpriteDma, (!cmd.fill).then_some(src));
+            }
             if local {
+                if self.trace.is_some() {
+                    self.trace_write(dst & 0xFF_FFFE);
+                }
                 self.video.write_vram(dst, w);
             } else {
                 self.write16(dst, w, 0xFFFF);
@@ -427,6 +536,10 @@ impl Bus {
                 src = src.wrapping_add(cmd.src_inc as u32 * 2);
             }
             dst = dst.wrapping_add(cmd.dst_inc as u32 * 2);
+        }
+        self.sprite_dma_busy = false;
+        if let Some(t) = &mut self.trace {
+            t.dma_end();
         }
         self.video.dma_done(src, dst);
         // A word bound for the chip's own VRAM costs one four-clock bus cycle (the read): the UM6618
@@ -532,11 +645,15 @@ fn merge(old: u16, data: u16, mask: u16) -> u16 {
 
 impl m68k::AddressBus for Bus {
     fn read_byte(&mut self, addr: u32) -> u8 {
+        self.trace_read(addr);
         let w = self.read16(addr);
-        if addr & 1 == 0 { (w >> 8) as u8 } else { w as u8 }
+        let v = if addr & 1 == 0 { (w >> 8) as u8 } else { w as u8 };
+        self.watched(Access::Read, addr, v as u32, 1, false);
+        v
     }
 
     fn write_byte(&mut self, addr: u32, val: u8) {
+        self.watched(Access::Write, addr, val as u32, 1, false);
         // The 68000 puts a byte on both halves of the data bus.
         let data = (val as u16) << 8 | val as u16;
         let mask = if addr & 1 == 0 { 0xFF00 } else { 0x00FF };
@@ -544,18 +661,26 @@ impl m68k::AddressBus for Bus {
     }
 
     fn read_word(&mut self, addr: u32) -> u16 {
-        self.read16(addr)
+        self.trace_read(addr);
+        let w = self.read16(addr);
+        self.watched(Access::Read, addr, w as u32, 2, false);
+        w
     }
 
     fn write_word(&mut self, addr: u32, val: u16) {
+        self.watched(Access::Write, addr, val as u32, 2, false);
         self.write16(addr, val, 0xFFFF);
     }
 
     fn read_long(&mut self, addr: u32) -> u32 {
-        (self.read16(addr) as u32) << 16 | self.read16(addr.wrapping_add(2)) as u32
+        self.trace_read(addr);
+        let v = (self.read16(addr) as u32) << 16 | self.read16(addr.wrapping_add(2)) as u32;
+        self.watched(Access::Read, addr, v, 4, false);
+        v
     }
 
     fn write_long(&mut self, addr: u32, val: u32) {
+        self.watched(Access::Write, addr, val, 4, false);
         self.write16(addr, (val >> 16) as u16, 0xFFFF);
         self.write16(addr.wrapping_add(2), val as u16, 0xFFFF);
     }
@@ -566,5 +691,72 @@ impl m68k::AddressBus for Bus {
         self.clear(level);
         self.irq_taken[level as usize & 7] += 1;
         u32::MAX
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DMA0: u32 = 0xE9_0020;
+    const DMA1: u32 = 0xE9_0030;
+    const RAM: u32 = 0xFC_0000;
+
+    fn bus() -> Bus {
+        let mut rom = vec![0; 0x1_0000];
+        rom[..8].copy_from_slice(&[0x00, 0xFF, 0xFF, 0xFE, 0x00, 0x00, 0x10, 0x00]); // stack and start
+        Bus::new(Cartridge::from_bytes(rom, String::new()).unwrap(), None)
+    }
+
+    /// Programs a host channel, the control register (which starts it) last.
+    fn host(b: &mut Bus, channel: u32, src: u32, dst: u32, count: u16, ctrl: u16) {
+        for (i, w) in [(src >> 16) as u16, src as u16, (dst >> 16) as u16, dst as u16, count, ctrl].into_iter().enumerate() {
+            b.write16(channel + 2 * i as u32, w, 0xFFFF);
+        }
+    }
+
+    /// Used to recurse until the stack ran out, which ends the whole process.
+    #[test]
+    fn host_dma_into_its_own_control_register_ends() {
+        let mut b = bus();
+        b.write16(RAM, 0x9801, 0xFFFF);
+        host(&mut b, DMA0, RAM, DMA0 + 0xA, 0, 0x9800);
+        assert_eq!(b.read16(DMA0 + 0xA), 0x9801, "the register still takes the value");
+        // the engine is idle again: the next transfer runs
+        host(&mut b, DMA0, RAM, RAM + 0x100, 0, 0x9800);
+        assert_eq!(b.read16(RAM + 0x100), 0x9801);
+    }
+
+    /// As in MiSTer's um6619_dma.sv: a trigger is taken only with the engine idle.
+    #[test]
+    fn host_dma_does_not_start_the_other_channel() {
+        let mut b = bus();
+        b.write16(RAM, 0x9800, 0xFFFF);
+        host(&mut b, DMA1, RAM, RAM + 0x200, 0, 0);
+        host(&mut b, DMA0, RAM, DMA1 + 0xA, 0, 0x9800);
+        assert_eq!(b.read16(DMA1 + 0xA), 0x9800);
+        assert_eq!(b.read16(RAM + 0x200), 0, "channel 1 did not run");
+    }
+
+    /// Also as in um6619_dma.sv: the sprite command runs inside the host transfer.
+    #[test]
+    fn host_dma_starts_a_sprite_dma() {
+        let mut b = bus();
+        b.write16(RAM, 0x8000, 0xFFFF); // the sprite trigger, and the word it copies
+        for (reg, w) in [(0x10, 0), (0x12, 0xF4), (0x14, 0x40), (0x16, 1), (0x18, 0xFC), (0x1A, 0), (0x1C, 1)] {
+            b.write16(0xF0_0000 + reg, w, 0xFFFF);
+        }
+        host(&mut b, DMA0, RAM, 0xF0_001E, 0, 0x9800);
+        assert_eq!(b.video.read_vram(0x40), 0x8000);
+    }
+
+    #[test]
+    fn sprite_dma_into_its_own_trigger_ends() {
+        let mut b = bus();
+        b.write16(RAM, 0x8000, 0xFFFF);
+        for (reg, w) in [(0x10, 0), (0x12, 0xF0), (0x14, 0x1E), (0x16, 0), (0x18, 0xFC), (0x1A, 0), (0x1C, 0), (0x1E, 0x8000)] {
+            b.write16(0xF0_0000 + reg, w, 0xFFFF);
+        }
+        assert!(!b.sprite_dma_busy);
     }
 }

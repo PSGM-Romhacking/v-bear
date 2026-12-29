@@ -2,7 +2,7 @@
 
 All notable changes to V-Bear.
 
-## [0.6.0] - Unreleased
+## [0.6.0] - 2026-12-29
 
 - **Debugger: the video chip (asked for in issue #1).** New tabs next to the RAM: the whole VRAM as 8×8 tiles in 4, 8
   and 2 bits per pixel, the palette, and the video registers (screen, sprites, the four layers and the ROZ plane).
@@ -14,11 +14,11 @@ All notable changes to V-Bear.
   debugger is open, and does not change how the game runs. Meant for translating and studying games.
 - **Lua scripts (Tools › Lua scripts…):** read and change every memory (the ROM too, to try a translated text), hear
   when the game reads, writes or runs an address, draw over the picture, press buttons and save files, with the
-  function names of BizHawk ([docs/lua.md](docs/lua.md), with three examples). In the app, not in the libretro core.
+  function names of BizHawk ([docs/lua.md](https://github.com/PSGM-Romhacking/v-bear/blob/main/docs/lua.md), with three examples). In the app, not in the libretro core.
 - **Disassembler:** the debugger has a **Code** tab with the 68000's program, and the addresses in the other tabs open it
   with a click; in scripts, `emu.disassemble`.
 - **Tools on the command line:** scripts, disassembler, memories, the debugger's tabs and "who wrote this" with no
-  window ([docs/tools.md](docs/tools.md)).
+  window ([docs/tools.md](https://github.com/PSGM-Romhacking/v-bear/blob/main/docs/tools.md)).
 - **New dependency:** `mlua` (MIT), with Lua 5.4 (MIT) built in: nothing to install.
 - **Core contract (`emu-api`):** four optional methods, `set_debugging`, `debug_item`, `machine` and
   `run_frame_watched`.
